@@ -39,6 +39,9 @@
 //!   still mandates the full derive "No exceptions"; the Rust scheduler is
 //!   the live path (zero Python invoked since 24386eb), so the live behavior
 //!   is fixed and the Python text is stale until someone ports the carve-out.
+//!   A partial existing derive is MERGED in place (never a second derive
+//!   line — that is E0119, fb-durable FB2-U4 + FB4-U2), and a derive
+//!   carrying a non-standard macro (thiserror::Error) is left untouched.
 
 pub mod adapters;
 pub mod worktree;
@@ -396,7 +399,7 @@ pub fn build_prompt(assignment: &Assignment) -> Result<String> {
     s.push_str("- Include a #[cfg(test)] module with unit tests proving the behavior.\n");
     s.push_str("- The code must compile under `cargo test` with no warnings treated as errors.\n");
     s.push_str("- EVERY struct and enum you define MUST carry #[derive(Debug, Clone, Serialize, Deserialize)] UNLESS a field cannot support one of those derives (see next rule). No other exceptions.\n");
-    s.push_str("- If a field cannot support a derive, DROP that derive for the whole struct — never derive what cannot compile. AtomicU64/Atomic* are not Clone or Serialize: omit Clone and Serialize/Deserialize (keep Debug; implement Clone manually via load+new ONLY if the code actually clones the struct). Trait objects (Box<dyn ...>) and &mut references are not Clone, Serialize, or Debug: omit all four derives, or implement Debug manually. Channels, JoinHandle, File, RefCell are not Clone or Serialize: omit Clone and Serialize/Deserialize (keep Debug). Error types (std::io::Error, serde_json::Error, rusqlite::Error, Box<dyn Error>, thiserror enums holding them) are not Clone or Serialize: error enums/structs derive Debug only (thiserror's own #[derive(Error)] is separate and fine). Where a single field blocks Serialize but the rest of the struct is serializable, mark that field #[serde(skip)] instead of dropping Serialize (the field type must implement Default for Deserialize; AtomicU64 does).\n");
+    s.push_str("- If a field cannot support a derive, DROP that derive for the whole struct — never derive what cannot compile. AtomicU64/Atomic* are not Clone or Serialize: omit Clone and Serialize/Deserialize (keep Debug; implement Clone manually via load+new ONLY if the code actually clones the struct). Trait objects (Box<dyn ...>) and &mut references are not Clone, Serialize, or Debug: omit all four derives, or implement Debug manually. Channels, JoinHandle, File, RefCell are not Clone or Serialize: omit Clone and Serialize/Deserialize (keep Debug). Error types (std::io::Error, serde_json::Error, rusqlite::Error, Box<dyn Error>, thiserror enums holding them) are not Clone or Serialize: error enums/structs derive Debug only (thiserror's own #[derive(Error)] is separate and fine). Where a single field blocks Serialize but the rest of the struct is serializable, mark that field #[serde(skip)] instead of dropping Serialize (the field type must implement Default for Deserialize; AtomicU64 does). If you use a non-standard derive macro (e.g. thiserror::Error), the factory's derive guard leaves your derive line untouched — you own it: derive ONLY traits the fields support; for an error enum holding io::Error/serde_json::Error/etc. that is Debug + thiserror::Error and nothing else (never add Clone/Serialize to it).\n");
     s.push_str("- Write exactly ONE #[derive(...)] line per struct or enum — never two derive lines on the same item (duplicate derives are a compile error).\n");
     s.push_str("- The organelle struct named in the assignment MUST be a unit struct (no fields) that implements Organelle directly. Data it needs lives in separate plain structs with different names. Never name a data struct after the organelle, and never create a second `<Name>Organelle` struct — the assembler constructs the named struct with `Box::new(<Name>)`, which only works for a unit struct.\n");
     s.push_str("\nREAL organelle_core API (use EXACTLY this; do not invent methods):\n");
@@ -507,6 +510,64 @@ fn item_body(lines: &[&str], start: usize) -> String {
     body
 }
 
+/// Derive macros the guard manages. Anything else in a derive list (e.g.
+/// `thiserror::Error`) is provider-owned: the guard leaves that derive
+/// line untouched rather than risk breaking the macro's own contract.
+const STANDARD_DERIVES: [&str; 11] = [
+    "Debug",
+    "Clone",
+    "Copy",
+    "PartialEq",
+    "Eq",
+    "PartialOrd",
+    "Ord",
+    "Hash",
+    "Default",
+    "Serialize",
+    "Deserialize",
+];
+
+/// The last path segment of a derive trait (`thiserror::Error` -> `Error`).
+fn derive_base(trait_name: &str) -> &str {
+    trait_name.rsplit("::").next().unwrap_or(trait_name)
+}
+
+/// Parse the trait list out of a `#[derive(...)]` line. Returns `None`
+/// when the line is not a derive attribute.
+fn parse_derive_traits(line: &str) -> Option<Vec<String>> {
+    let start = line.find("derive(")? + "derive(".len();
+    let rest = &line[start..];
+    let end = rest.find(')')?;
+    Some(
+        rest[..end]
+            .split(',')
+            .map(|t| t.trim().to_string())
+            .filter(|t| !t.is_empty())
+            .collect(),
+    )
+}
+
+/// Merge an existing standard-only derive with the target set: the target
+/// traits, plus (when `keep_extra`) any non-managed standard traits the
+/// provider already had (Copy, PartialEq, ...). Output is one line in
+/// canonical order, deduplicated by last path segment. Returns `None`
+/// when the merged set is empty (the derive line is dropped).
+fn merge_derive(existing: &[String], target: &[&str], keep_extra: bool) -> Option<String> {
+    let mut out: Vec<&str> = Vec::new();
+    for t in STANDARD_DERIVES {
+        if target.contains(&t)
+            || (keep_extra && existing.iter().any(|e| derive_base(e) == t))
+        {
+            out.push(t);
+        }
+    }
+    if out.is_empty() {
+        None
+    } else {
+        Some(format!("#[derive({})]", out.join(", ")))
+    }
+}
+
 /// Ensure every pub struct/enum carries the serde derives.
 ///
 /// Providers intermittently miss derives despite prompt instructions.
@@ -522,6 +583,15 @@ fn item_body(lines: &[&str], start: usize) -> String {
 /// carve-out); any other marker body is downgraded to `#[derive(Debug)]`
 /// (an existing full derive is replaced in place); marker-free items keep
 /// the old behavior exactly.
+///
+/// Merge (2026-11-18, fb-durable FB2-U4 + FB4-U2): a partial existing
+/// derive (`#[derive(Debug, thiserror::Error)]`, `#[derive(Debug, Clone)]`)
+/// used to get a SECOND full derive line appended — Debug derived twice
+/// is E0119. Now a standard-only partial derive is MERGED in place into
+/// one line (target traits + any extra standard traits the provider had);
+/// a derive carrying a non-standard macro (thiserror::Error) is left
+/// untouched — the provider owns it, and merging or downgrading it would
+/// break the macro's own contract (thiserror's Error impl needs Debug).
 pub fn ensure_derives(code: &str) -> String {
     let derive = "#[derive(Debug, Clone, Serialize, Deserialize)]";
     let debug_only = "#[derive(Debug)]";
@@ -531,21 +601,15 @@ pub fn ensure_derives(code: &str) -> String {
         let stripped = line.trim();
         if stripped.starts_with("pub struct ") || stripped.starts_with("pub enum ") {
             // Walk back over blank lines, attribute lines, and doc/comment
-            // lines to find an existing derive (2026-11-18: blank-only scan
-            // duplicated a derive and broke u1 with E0119). Any derive
-            // carrying Serialize in that run counts as present.
+            // lines to find an existing derive directly above this item.
             let mut j = out.len() as i64 - 1;
             let mut derive_idx: Option<usize> = None;
-            let mut has_derive = false;
             while j >= 0 {
                 let s = out[j as usize].trim();
                 if s.is_empty() || s.starts_with("#[") || s.starts_with("///") || s.starts_with("//")
                 {
                     if s.contains("derive") {
                         derive_idx = Some(j as usize);
-                        if s.contains("Serialize") {
-                            has_derive = true;
-                        }
                         break;
                     }
                     j -= 1;
@@ -557,21 +621,50 @@ pub fn ensure_derives(code: &str) -> String {
             let (has_dyn, has_other) = derive_markers(&body);
             let indent_len = line.len() - line.trim_start().len();
             let indent = &line[..indent_len];
-            if has_dyn {
-                // No derive compiles on a trait-object field: drop any
-                // existing derive line, add nothing.
-                if let Some(idx) = derive_idx {
-                    out.remove(idx);
+            match derive_idx {
+                Some(idx) => {
+                    let traits = parse_derive_traits(&out[idx]).unwrap_or_default();
+                    let provider_owned = traits
+                        .iter()
+                        .any(|t| !STANDARD_DERIVES.contains(&derive_base(t)));
+                    if provider_owned {
+                        // A derive carrying a non-standard macro (e.g.
+                        // thiserror::Error) is the provider's own: leave
+                        // it untouched. Merging would duplicate Debug
+                        // (E0119) and downgrading would break the macro's
+                        // contract (thiserror's Error impl needs Debug).
+                    } else if has_dyn {
+                        // No derive compiles on a trait-object field.
+                        out.remove(idx);
+                    } else if has_other {
+                        match merge_derive(&traits, &["Debug"], false) {
+                            Some(m) => out[idx] = format!("{indent}{m}"),
+                            None => {
+                                out.remove(idx);
+                            }
+                        }
+                    } else {
+                        match merge_derive(
+                            &traits,
+                            &["Debug", "Clone", "Serialize", "Deserialize"],
+                            true,
+                        ) {
+                            Some(m) => out[idx] = format!("{indent}{m}"),
+                            None => {
+                                out.remove(idx);
+                            }
+                        }
+                    }
                 }
-            } else if has_other {
-                // Debug-only: AtomicU64 / &mut / channels / handles are
-                // Debug but not Clone or Serialize.
-                match derive_idx {
-                    Some(idx) => out[idx] = format!("{indent}{debug_only}"),
-                    None => out.push(format!("{indent}{debug_only}")),
+                None => {
+                    if has_dyn {
+                        // No derive compiles on a trait-object field.
+                    } else if has_other {
+                        out.push(format!("{indent}{debug_only}"));
+                    } else {
+                        out.push(format!("{indent}{derive}"));
+                    }
                 }
-            } else if !has_derive {
-                out.push(format!("{indent}{derive}"));
             }
         }
         out.push(line.to_string());

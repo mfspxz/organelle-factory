@@ -42,8 +42,8 @@
     "serde_import": "use serde::{Deserialize, Serialize};\n#[derive(Debug, Clone, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct Foo {\n    pub x: i32,\n}\n"
   },
   "derive_without_serialize": {
-    "both": "use serde::{Deserialize, Serialize};\n#[derive(Debug, Clone)]\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo;\n",
-    "derives": "#[derive(Debug, Clone)]\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo;\n",
+    "both": "use serde::{Deserialize, Serialize};\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo;\n",
+    "derives": "#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo;\n",
     "input": "#[derive(Debug, Clone)]\npub struct Foo;\n",
     "serde_import": "use serde::{Deserialize, Serialize};\n#[derive(Debug, Clone)]\npub struct Foo;\n"
   },
@@ -89,6 +89,18 @@
     "input": "pub struct Foo {\n    pub x: i32,\n}\n",
     "serde_import": "use serde::{Deserialize, Serialize};\npub struct Foo {\n    pub x: i32,\n}\n"
   },
+  "partial_derive_debug_only_merged": {
+    "both": "use serde::{Deserialize, Serialize};\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo {\n    pub x: i32,\n}\n",
+    "derives": "#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo {\n    pub x: i32,\n}\n",
+    "input": "#[derive(Debug)]\npub struct Foo {\n    pub x: i32,\n}\n",
+    "serde_import": "use serde::{Deserialize, Serialize};\n#[derive(Debug)]\npub struct Foo {\n    pub x: i32,\n}\n"
+  },
+  "partial_derive_merged_markers": {
+    "both": "use std::sync::atomic::AtomicU64;\nuse serde::{Deserialize, Serialize};\n#[derive(Debug)]\npub struct Seq {\n    pub seq: AtomicU64,\n}\n",
+    "derives": "use std::sync::atomic::AtomicU64;\n#[derive(Debug)]\npub struct Seq {\n    pub seq: AtomicU64,\n}\n",
+    "input": "use std::sync::atomic::AtomicU64;\n#[derive(Debug, Clone)]\npub struct Seq {\n    pub seq: AtomicU64,\n}\n",
+    "serde_import": "use std::sync::atomic::AtomicU64;\nuse serde::{Deserialize, Serialize};\n#[derive(Debug, Clone)]\npub struct Seq {\n    pub seq: AtomicU64,\n}\n"
+  },
   "private_struct_untouched": {
     "both": "use serde::{Deserialize, Serialize};\nstruct Private;\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Pub;\n",
     "derives": "struct Private;\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Pub;\n",
@@ -100,6 +112,18 @@
     "derives": "use serde::Serialize;\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo;\n",
     "input": "use serde::Serialize;\npub struct Foo;\n",
     "serde_import": "use serde::Serialize;\npub struct Foo;\n"
+  },
+  "thiserror_derive_left_alone": {
+    "both": "use serde::{Deserialize, Serialize};\n#[derive(Debug, thiserror::Error)]\npub enum RegistryError {\n    #[error(\"seal mismatch\")]\n    SealMismatch { expected: String, computed: String },\n}\n",
+    "derives": "#[derive(Debug, thiserror::Error)]\npub enum RegistryError {\n    #[error(\"seal mismatch\")]\n    SealMismatch { expected: String, computed: String },\n}\n",
+    "input": "#[derive(Debug, thiserror::Error)]\npub enum RegistryError {\n    #[error(\"seal mismatch\")]\n    SealMismatch { expected: String, computed: String },\n}\n",
+    "serde_import": "use serde::{Deserialize, Serialize};\n#[derive(Debug, thiserror::Error)]\npub enum RegistryError {\n    #[error(\"seal mismatch\")]\n    SealMismatch { expected: String, computed: String },\n}\n"
+  },
+  "thiserror_with_io_error_left_alone": {
+    "both": "use serde::{Deserialize, Serialize};\n#[derive(Debug, thiserror::Error)]\npub enum LoadError {\n    #[error(\"io error: {0}\")]\n    Io(std::io::Error),\n}\n",
+    "derives": "#[derive(Debug, thiserror::Error)]\npub enum LoadError {\n    #[error(\"io error: {0}\")]\n    Io(std::io::Error),\n}\n",
+    "input": "#[derive(Debug, thiserror::Error)]\npub enum LoadError {\n    #[error(\"io error: {0}\")]\n    Io(std::io::Error),\n}\n",
+    "serde_import": "use serde::{Deserialize, Serialize};\n#[derive(Debug, thiserror::Error)]\npub enum LoadError {\n    #[error(\"io error: {0}\")]\n    Io(std::io::Error),\n}\n"
   },
   "use_lines_then_code": {
     "both": "use std::collections::HashMap;\nuse organelle_core::Organelle;\nuse serde::{Deserialize, Serialize};\n\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo;\n",
