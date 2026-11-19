@@ -32,6 +32,13 @@
 //!   Python would crash with a traceback on other types.
 //! - Worktree `destroy` uses plain `git worktree remove`, never `--force`
 //!   (standing no-destructive-git-ops order; the Python used `--force`).
+//! - The derive HARD RULE in `build_prompt` carries a carve-out for
+//!   fields that cannot support a derive (Atomic*/trait objects/`&mut`/etc.),
+//!   and `ensure_derives` downgrades the derive on such structs (2026-11-18,
+//!   fb-durable FB1-U1 failed 3x on `Atomic<u64>: Clone`). The Python worker
+//!   still mandates the full derive "No exceptions"; the Rust scheduler is
+//!   the live path (zero Python invoked since 24386eb), so the live behavior
+//!   is fixed and the Python text is stale until someone ports the carve-out.
 
 pub mod adapters;
 pub mod worktree;
@@ -388,8 +395,9 @@ pub fn build_prompt(assignment: &Assignment) -> Result<String> {
     s.push_str("- Deterministic: no timestamps, no randomness, no environment reads in outputs.\n");
     s.push_str("- Include a #[cfg(test)] module with unit tests proving the behavior.\n");
     s.push_str("- The code must compile under `cargo test` with no warnings treated as errors.\n");
-    s.push_str("- EVERY struct and enum you define MUST carry #[derive(Debug, Clone, Serialize, Deserialize)]. No exceptions.\n");
-    s.push_str("- Write exactly ONE #[derive(...)] line per struct or enum — never two derive lines on the same item (duplicate derives are a compile error). If a struct holds a field that cannot be serialized (Arc<Mutex<_>>, channels, file handles, trait objects), keep the derive and mark that field #[serde(skip)] — never drop the derive to dodge the error.\n");
+    s.push_str("- EVERY struct and enum you define MUST carry #[derive(Debug, Clone, Serialize, Deserialize)] UNLESS a field cannot support one of those derives (see next rule). No other exceptions.\n");
+    s.push_str("- If a field cannot support a derive, DROP that derive for the whole struct — never derive what cannot compile. AtomicU64/Atomic* are not Clone or Serialize: omit Clone and Serialize/Deserialize (keep Debug; implement Clone manually via load+new ONLY if the code actually clones the struct). Trait objects (Box<dyn ...>) and &mut references are not Clone, Serialize, or Debug: omit all four derives, or implement Debug manually. Channels, JoinHandle, File, RefCell are not Clone or Serialize: omit Clone and Serialize/Deserialize (keep Debug). Where a single field blocks Serialize but the rest of the struct is serializable, mark that field #[serde(skip)] instead of dropping Serialize (the field type must implement Default for Deserialize; AtomicU64 does).\n");
+    s.push_str("- Write exactly ONE #[derive(...)] line per struct or enum — never two derive lines on the same item (duplicate derives are a compile error).\n");
     s.push_str("- The organelle struct named in the assignment MUST be a unit struct (no fields) that implements Organelle directly. Data it needs lives in separate plain structs with different names. Never name a data struct after the organelle, and never create a second `<Name>Organelle` struct — the assembler constructs the named struct with `Box::new(<Name>)`, which only works for a unit struct.\n");
     s.push_str("\nREAL organelle_core API (use EXACTLY this; do not invent methods):\n");
     s.push_str("- `pub struct TypedValue { pub type_ref: TypeRef, pub data: serde_json::Value, pub hash: String }`\n");
@@ -429,29 +437,102 @@ pub fn ensure_serde_import(code: &str) -> String {
     lines.join("\n")
 }
 
+/// Field-type tokens whose presence in a struct/enum body makes the full
+/// `#[derive(Debug, Clone, Serialize, Deserialize)]` uncompilable:
+/// `Atomic*` is neither Clone nor Serialize; trait objects (`dyn`) are
+/// neither Clone, Serialize, nor Debug (no Debug bound); `&mut`,
+/// channels, `JoinHandle`, `File`, `Child`, `RefCell`/`Cell` are not Clone
+/// or Serialize. `dyn` additionally breaks Debug, so a body containing it
+/// gets NO derive at all; other markers downgrade to `#[derive(Debug)]`.
+fn derive_markers(body: &str) -> (bool, bool) {
+    let has_token = |tok: &str| {
+        body.split(|c: char| !c.is_alphanumeric() && c != '_')
+            .any(|w| w == tok)
+    };
+    let has_dyn = has_token("dyn");
+    let has_atomic = body
+        .split(|c: char| !c.is_alphanumeric() && c != '_')
+        .any(|w| w.starts_with("Atomic"));
+    let has_other = has_atomic
+        || ["Receiver", "JoinHandle", "MutexGuard", "RwLockReadGuard", "RwLockWriteGuard", "RefCell", "Cell", "File", "Child"]
+        .iter()
+        .any(|t| has_token(t))
+        || body.contains("&mut")
+        || body.contains("mpsc::");
+    (has_dyn, has_other)
+}
+
+/// Scan the body of the item starting at `lines[start]` (a `pub struct` /
+/// `pub enum` line) and return its text: the item line plus following lines
+/// until the braces balance, a `;` ends a unit/tuple item, or the cap.
+/// Brace counting is naive (braces in strings/comments miscount) — good
+/// enough for generated item definitions, which carry no such braces.
+fn item_body(lines: &[&str], start: usize) -> String {
+    let mut body = String::new();
+    let mut depth: i32 = 0;
+    let mut saw_brace = false;
+    for line in lines.iter().skip(start).take(120) {
+        body.push_str(line);
+        body.push('\n');
+        for c in line.chars() {
+            match c {
+                '{' => {
+                    depth += 1;
+                    saw_brace = true;
+                }
+                '}' => depth -= 1,
+                _ => {}
+            }
+        }
+        if saw_brace && depth <= 0 {
+            break;
+        }
+        if !saw_brace && line.trim_end().ends_with(';') {
+            break;
+        }
+    }
+    body
+}
+
 /// Ensure every pub struct/enum carries the serde derives.
 ///
 /// Providers intermittently miss derives despite prompt instructions.
 /// Mechanical fix: scan for type definitions lacking the derive and
 /// insert it. Idempotent.
+///
+/// Downgrade (2026-11-18, fb-durable FB1-U1 x3 + FB4-U1): the full derive
+/// cannot compile on a struct holding `AtomicU64` (not Clone/Serialize)
+/// or a trait object (not Debug/Clone/Serialize) — the old guard added it
+/// anyway, so those units failed identically on every attempt. Now the
+/// guard scans the item body first: a `dyn` body gets NO derive (the
+/// provider implements Debug manually or omits it, per the prompt
+/// carve-out); any other marker body is downgraded to `#[derive(Debug)]`
+/// (an existing full derive is replaced in place); marker-free items keep
+/// the old behavior exactly.
 pub fn ensure_derives(code: &str) -> String {
     let derive = "#[derive(Debug, Clone, Serialize, Deserialize)]";
+    let debug_only = "#[derive(Debug)]";
+    let lines: Vec<&str> = code.split('\n').collect();
     let mut out: Vec<String> = Vec::new();
-    for line in code.split('\n') {
+    for (i, line) in lines.iter().enumerate() {
         let stripped = line.trim();
         if stripped.starts_with("pub struct ") || stripped.starts_with("pub enum ") {
-            let mut j = out.len() as i64 - 1;
-            let mut has_derive = false;
             // Walk back over blank lines, attribute lines, and doc/comment
-            // lines: a derive may sit above #[serde(...)] or doc comments
-            // (2026-11-18: blank-only scan duplicated a derive and broke u1
-            // with E0119). Any derive carrying Serialize in that run counts.
+            // lines to find an existing derive (2026-11-18: blank-only scan
+            // duplicated a derive and broke u1 with E0119). Any derive
+            // carrying Serialize in that run counts as present.
+            let mut j = out.len() as i64 - 1;
+            let mut derive_idx: Option<usize> = None;
+            let mut has_derive = false;
             while j >= 0 {
                 let s = out[j as usize].trim();
                 if s.is_empty() || s.starts_with("#[") || s.starts_with("///") || s.starts_with("//")
                 {
-                    if s.contains("derive") && s.contains("Serialize") {
-                        has_derive = true;
+                    if s.contains("derive") {
+                        derive_idx = Some(j as usize);
+                        if s.contains("Serialize") {
+                            has_derive = true;
+                        }
                         break;
                     }
                     j -= 1;
@@ -459,9 +540,24 @@ pub fn ensure_derives(code: &str) -> String {
                     break;
                 }
             }
-            if !has_derive {
-                let indent_len = line.len() - line.trim_start().len();
-                let indent = &line[..indent_len];
+            let body = item_body(&lines, i);
+            let (has_dyn, has_other) = derive_markers(&body);
+            let indent_len = line.len() - line.trim_start().len();
+            let indent = &line[..indent_len];
+            if has_dyn {
+                // No derive compiles on a trait-object field: drop any
+                // existing derive line, add nothing.
+                if let Some(idx) = derive_idx {
+                    out.remove(idx);
+                }
+            } else if has_other {
+                // Debug-only: AtomicU64 / &mut / channels / handles are
+                // Debug but not Clone or Serialize.
+                match derive_idx {
+                    Some(idx) => out[idx] = format!("{indent}{debug_only}"),
+                    None => out.push(format!("{indent}{debug_only}")),
+                }
+            } else if !has_derive {
                 out.push(format!("{indent}{derive}"));
             }
         }

@@ -5,6 +5,18 @@
     "input": "use serde::{Deserialize, Serialize};\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo {\n    pub x: i32,\n}\n",
     "serde_import": "use serde::{Deserialize, Serialize};\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo {\n    pub x: i32,\n}\n"
   },
+  "atomic_struct_full_derive_downgraded": {
+    "both": "use serde::{Deserialize, Serialize};\n#[derive(Debug)]\npub struct Seq {\n    pub seq: AtomicU64,\n}\n",
+    "derives": "use serde::{Deserialize, Serialize};\n#[derive(Debug)]\npub struct Seq {\n    pub seq: AtomicU64,\n}\n",
+    "input": "use serde::{Deserialize, Serialize};\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Seq {\n    pub seq: AtomicU64,\n}\n",
+    "serde_import": "use serde::{Deserialize, Serialize};\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Seq {\n    pub seq: AtomicU64,\n}\n"
+  },
+  "atomic_struct_no_derive": {
+    "both": "use std::sync::atomic::AtomicU64;\nuse serde::{Deserialize, Serialize};\n#[derive(Debug)]\npub struct Seq {\n    pub seq: AtomicU64,\n}\n",
+    "derives": "use std::sync::atomic::AtomicU64;\n#[derive(Debug)]\npub struct Seq {\n    pub seq: AtomicU64,\n}\n",
+    "input": "use std::sync::atomic::AtomicU64;\npub struct Seq {\n    pub seq: AtomicU64,\n}\n",
+    "serde_import": "use std::sync::atomic::AtomicU64;\nuse serde::{Deserialize, Serialize};\npub struct Seq {\n    pub seq: AtomicU64,\n}\n"
+  },
   "code_first_no_use": {
     "both": "use serde::{Deserialize, Serialize};\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo;\n",
     "derives": "#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo;\n",
@@ -34,6 +46,18 @@
     "derives": "#[derive(Debug, Clone)]\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo;\n",
     "input": "#[derive(Debug, Clone)]\npub struct Foo;\n",
     "serde_import": "use serde::{Deserialize, Serialize};\n#[derive(Debug, Clone)]\npub struct Foo;\n"
+  },
+  "dyn_struct_derive_removed": {
+    "both": "use serde::{Deserialize, Serialize};\npub struct Holder {\n    pub inner: Box<dyn EmbedProvider>,\n}\n",
+    "derives": "use serde::{Deserialize, Serialize};\npub struct Holder {\n    pub inner: Box<dyn EmbedProvider>,\n}\n",
+    "input": "use serde::{Deserialize, Serialize};\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Holder {\n    pub inner: Box<dyn EmbedProvider>,\n}\n",
+    "serde_import": "use serde::{Deserialize, Serialize};\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Holder {\n    pub inner: Box<dyn EmbedProvider>,\n}\n"
+  },
+  "dyn_struct_no_derive": {
+    "both": "use serde::{Deserialize, Serialize};\npub struct Holder {\n    pub inner: Box<dyn EmbedProvider>,\n}\n",
+    "derives": "pub struct Holder {\n    pub inner: Box<dyn EmbedProvider>,\n}\n",
+    "input": "pub struct Holder {\n    pub inner: Box<dyn EmbedProvider>,\n}\n",
+    "serde_import": "use serde::{Deserialize, Serialize};\npub struct Holder {\n    pub inner: Box<dyn EmbedProvider>,\n}\n"
   },
   "enum_no_derive": {
     "both": "use serde::{Deserialize, Serialize};\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub enum Color {\n    Red,\n    Blue,\n}\n",
