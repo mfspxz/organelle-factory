@@ -1,0 +1,68 @@
+You are implementing ONE organelle in the organelle-core framework.
+Implement the Organelle trait EXACTLY as specified below. Output ONLY the complete Rust source code for the file, no prose, no markdown fences.
+
+GOAL: Count word frequencies in the input text
+
+The struct MUST be named exactly: CountWords
+
+Declared input TypeRefs (membrane must accept exactly these, in order): %global:Text
+Declared output TypeRefs (must produce exactly these, in order): %global:WordCounts
+
+Trait skeleton (fill in; keep every signature identical):
+use organelle_core::{Layer, MutationClass, Organelle, OrganelleError, TypeRef, TypedValue};
+
+/// CountWords: Count word frequencies in the input text
+pub struct CountWords;
+
+impl Organelle for CountWords {
+    fn name(&self) -> &str { "count-words" }
+    fn layer(&self) -> Layer { Layer::Global }
+    fn mutation_class(&self) -> MutationClass { MutationClass::ReadOnly }
+    fn inputs(&self) -> Vec<TypeRef> { vec![TypeRef::new(Layer::Global, "Text")] }
+    fn outputs(&self) -> Vec<TypeRef> { vec![TypeRef::new(Layer::Global, "WordCounts")] }
+    fn execute(&self, inputs: &[TypedValue]) -> Result<Vec<TypedValue>, OrganelleError> {
+        let _ = inputs;
+        todo!("implement CountWords")
+    }
+}
+
+
+HARD RULES:
+- Implement `organelle_core::Organelle` for the struct with the exact TypeRefs above.
+- No network access. No filesystem access except where the goal requires it.
+- Dependencies available: organelle-core, organelle-contracts (shared pipeline types: SourceDoc, ParsedDoc, Chunk, Extraction, Entity, Triple, Embedding, Batch + State/Stage/EvidenceAnchor + stable_id), serde, serde_json, thiserror, sha2, hex, rusqlite (bundled SQLite, backup API enabled). Nothing else.
+- When a declared input/output TypeRef names a contract type (e.g. %global:Chunk), deserialize the TypedValue data into that contract struct with serde_json::from_value and serialize outputs with serde_json::to_value — never re-declare the contract struct yourself, and never pass contract data as untyped JSON strings.
+- Deterministic: no timestamps, no randomness, no environment reads in outputs.
+- Include a #[cfg(test)] module with unit tests proving the behavior.
+- The code must compile under `cargo test` with no warnings treated as errors.
+- EVERY struct and enum you define MUST carry #[derive(Debug, Clone, Serialize, Deserialize)]. No exceptions.
+- Write exactly ONE #[derive(...)] line per struct or enum — never two derive lines on the same item (duplicate derives are a compile error). If a struct holds a field that cannot be serialized (Arc<Mutex<_>>, channels, file handles, trait objects), keep the derive and mark that field #[serde(skip)] — never drop the derive to dodge the error.
+- The organelle struct named in the assignment MUST be a unit struct (no fields) that implements Organelle directly. Data it needs lives in separate plain structs with different names. Never name a data struct after the organelle, and never create a second `<Name>Organelle` struct — the assembler constructs the named struct with `Box::new(<Name>)`, which only works for a unit struct.
+
+REAL organelle_core API (use EXACTLY this; do not invent methods):
+- `pub struct TypedValue { pub type_ref: TypeRef, pub data: serde_json::Value, pub hash: String }`
+- `TypedValue::new(type_ref: TypeRef, data: serde_json::Value) -> TypedValue` (computes hash)
+- Read payload via `input.data`, NOT via invented accessors.
+- `pub struct TypeRef { pub layer: Layer, pub name: String }`; `TypeRef::new(layer, name)`.
+- `pub enum Layer { Global, Domain }`; `pub enum MutationClass { ReadOnly, Pure, Write }`.
+- `pub enum OrganelleError { MembraneRejected(String), ExecutionFailed(String), OutputInvalid(String), TypeMismatch { expected: String, got: String } }` — use EXACTLY these variants.
+
+
+REPAIR ROUND (one attempt — fix the errors, do not rewrite):
+The code below FAILED its tests. Fix ONLY the errors shown in the test output. Return the COMPLETE corrected file as bare Rust code (no markdown fences). Keep every passing part identical; do not rename types, change the public API, or drop tests.
+
+--- FAILED CODE ---
+use serde::{Deserialize, Serialize};
+pub struct CountWords;
+impl CountWords {
+    fn broken(&self) -> i32 { "not a number" }
+}
+
+
+--- TEST OUTPUT (last lines) ---
+error[E0308]: mismatched types
+  --> src/count-words.rs:4:33
+   |
+4  |     fn broken(&self) -> i32 { "not a number" }
+   |                                 ^^^^^^^^^^^^^^^ expected `i32`, found `&str`
+error: could not compile `count-words-unit` (lib test) due to 1 previous error

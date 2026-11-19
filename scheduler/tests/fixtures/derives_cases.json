@@ -1,0 +1,74 @@
+{
+  "already_derived_and_imported": {
+    "both": "use serde::{Deserialize, Serialize};\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo {\n    pub x: i32,\n}\n",
+    "derives": "use serde::{Deserialize, Serialize};\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo {\n    pub x: i32,\n}\n",
+    "input": "use serde::{Deserialize, Serialize};\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo {\n    pub x: i32,\n}\n",
+    "serde_import": "use serde::{Deserialize, Serialize};\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo {\n    pub x: i32,\n}\n"
+  },
+  "code_first_no_use": {
+    "both": "use serde::{Deserialize, Serialize};\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo;\n",
+    "derives": "#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo;\n",
+    "input": "pub struct Foo;\n",
+    "serde_import": "use serde::{Deserialize, Serialize};\npub struct Foo;\n"
+  },
+  "comment_then_use": {
+    "both": "// leading comment\nuse std::fmt::Debug;\nuse serde::{Deserialize, Serialize};\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo;\n",
+    "derives": "// leading comment\nuse std::fmt::Debug;\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo;\n",
+    "input": "// leading comment\nuse std::fmt::Debug;\npub struct Foo;\n",
+    "serde_import": "// leading comment\nuse std::fmt::Debug;\nuse serde::{Deserialize, Serialize};\npub struct Foo;\n"
+  },
+  "derive_above_doc_comment": {
+    "both": "use serde::{Deserialize, Serialize};\n/// A thing.\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo;\n",
+    "derives": "/// A thing.\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo;\n",
+    "input": "/// A thing.\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo;\n",
+    "serde_import": "use serde::{Deserialize, Serialize};\n/// A thing.\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo;\n"
+  },
+  "derive_above_serde_attr": {
+    "both": "use serde::{Deserialize, Serialize};\n#[derive(Debug, Clone, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct Foo {\n    pub x: i32,\n}\n",
+    "derives": "#[derive(Debug, Clone, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct Foo {\n    pub x: i32,\n}\n",
+    "input": "#[derive(Debug, Clone, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct Foo {\n    pub x: i32,\n}\n",
+    "serde_import": "use serde::{Deserialize, Serialize};\n#[derive(Debug, Clone, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct Foo {\n    pub x: i32,\n}\n"
+  },
+  "derive_without_serialize": {
+    "both": "use serde::{Deserialize, Serialize};\n#[derive(Debug, Clone)]\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo;\n",
+    "derives": "#[derive(Debug, Clone)]\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo;\n",
+    "input": "#[derive(Debug, Clone)]\npub struct Foo;\n",
+    "serde_import": "use serde::{Deserialize, Serialize};\n#[derive(Debug, Clone)]\npub struct Foo;\n"
+  },
+  "enum_no_derive": {
+    "both": "use serde::{Deserialize, Serialize};\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub enum Color {\n    Red,\n    Blue,\n}\n",
+    "derives": "#[derive(Debug, Clone, Serialize, Deserialize)]\npub enum Color {\n    Red,\n    Blue,\n}\n",
+    "input": "pub enum Color {\n    Red,\n    Blue,\n}\n",
+    "serde_import": "use serde::{Deserialize, Serialize};\npub enum Color {\n    Red,\n    Blue,\n}\n"
+  },
+  "indented_nested_struct": {
+    "both": "use serde::{Deserialize, Serialize};\nmod inner {\n    #[derive(Debug, Clone, Serialize, Deserialize)]\n    pub struct Bar;\n}\n",
+    "derives": "mod inner {\n    #[derive(Debug, Clone, Serialize, Deserialize)]\n    pub struct Bar;\n}\n",
+    "input": "mod inner {\n    pub struct Bar;\n}\n",
+    "serde_import": "use serde::{Deserialize, Serialize};\nmod inner {\n    pub struct Bar;\n}\n"
+  },
+  "plain_struct_no_import": {
+    "both": "use serde::{Deserialize, Serialize};\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo {\n    pub x: i32,\n}\n",
+    "derives": "#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo {\n    pub x: i32,\n}\n",
+    "input": "pub struct Foo {\n    pub x: i32,\n}\n",
+    "serde_import": "use serde::{Deserialize, Serialize};\npub struct Foo {\n    pub x: i32,\n}\n"
+  },
+  "private_struct_untouched": {
+    "both": "use serde::{Deserialize, Serialize};\nstruct Private;\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Pub;\n",
+    "derives": "struct Private;\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Pub;\n",
+    "input": "struct Private;\npub struct Pub;\n",
+    "serde_import": "use serde::{Deserialize, Serialize};\nstruct Private;\npub struct Pub;\n"
+  },
+  "serde_import_other_form": {
+    "both": "use serde::Serialize;\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo;\n",
+    "derives": "use serde::Serialize;\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo;\n",
+    "input": "use serde::Serialize;\npub struct Foo;\n",
+    "serde_import": "use serde::Serialize;\npub struct Foo;\n"
+  },
+  "use_lines_then_code": {
+    "both": "use std::collections::HashMap;\nuse organelle_core::Organelle;\nuse serde::{Deserialize, Serialize};\n\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo;\n",
+    "derives": "use std::collections::HashMap;\nuse organelle_core::Organelle;\n\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo;\n",
+    "input": "use std::collections::HashMap;\nuse organelle_core::Organelle;\n\npub struct Foo;\n",
+    "serde_import": "use std::collections::HashMap;\nuse organelle_core::Organelle;\nuse serde::{Deserialize, Serialize};\n\npub struct Foo;\n"
+  }
+}

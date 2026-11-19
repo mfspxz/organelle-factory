@@ -1,0 +1,18 @@
+{
+  "goal": "Count word frequencies in the input text",
+  "provider": "nvidia",
+  "struct_name": "CountWords",
+  "test_cmd": "cargo test --release",
+  "timeout_secs": 300,
+  "trait_skeleton": "use organelle_core::{Layer, MutationClass, Organelle, OrganelleError, TypeRef, TypedValue};\n\n/// CountWords: Count word frequencies in the input text\npub struct CountWords;\n\nimpl Organelle for CountWords {\n    fn name(&self) -> &str { \"count-words\" }\n    fn layer(&self) -> Layer { Layer::Global }\n    fn mutation_class(&self) -> MutationClass { MutationClass::ReadOnly }\n    fn inputs(&self) -> Vec<TypeRef> { vec![TypeRef::new(Layer::Global, \"Text\")] }\n    fn outputs(&self) -> Vec<TypeRef> { vec![TypeRef::new(Layer::Global, \"WordCounts\")] }\n    fn execute(&self, inputs: &[TypedValue]) -> Result<Vec<TypedValue>, OrganelleError> {\n        let _ = inputs;\n        todo!(\"implement CountWords\")\n    }\n}\n",
+  "type_refs": {
+    "inputs": [
+      "%global:Text"
+    ],
+    "outputs": [
+      "%global:WordCounts"
+    ]
+  },
+  "unit_id": "count-words",
+  "worktree": "/home/hatch/workspace/organelle/factory/worktrees/count-words"
+}
