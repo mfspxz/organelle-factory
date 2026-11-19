@@ -89,6 +89,12 @@
     "input": "pub struct Foo {\n    pub x: i32,\n}\n",
     "serde_import": "use serde::{Deserialize, Serialize};\npub struct Foo {\n    pub x: i32,\n}\n"
   },
+  "lifetime_mut_ref_downgraded": {
+    "both": "use serde::{Deserialize, Serialize};\n#[derive(Debug)]\npub struct Counter<'a> {\n    pub conn: &'a mut rusqlite::Connection,\n    pub commits: u64,\n}\n",
+    "derives": "#[derive(Debug)]\npub struct Counter<'a> {\n    pub conn: &'a mut rusqlite::Connection,\n    pub commits: u64,\n}\n",
+    "input": "#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Counter<'a> {\n    pub conn: &'a mut rusqlite::Connection,\n    pub commits: u64,\n}\n",
+    "serde_import": "use serde::{Deserialize, Serialize};\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Counter<'a> {\n    pub conn: &'a mut rusqlite::Connection,\n    pub commits: u64,\n}\n"
+  },
   "partial_derive_debug_only_merged": {
     "both": "use serde::{Deserialize, Serialize};\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo {\n    pub x: i32,\n}\n",
     "derives": "#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo {\n    pub x: i32,\n}\n",
