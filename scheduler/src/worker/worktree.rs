@@ -238,6 +238,60 @@ pub struct Artifact {
     pub sha256: String,
 }
 
+/// Hash one file into an [`Artifact`] (worktree-relative path + sha256).
+fn hash_file(full: &Path, rel: &str) -> Result<Artifact> {
+    let mut h = Sha256::new();
+    let mut f = match fs::File::open(full) {
+        Ok(f) => f,
+        Err(e) => return err(format!("cannot hash {rel}: {e}")),
+    };
+    let mut buf = [0u8; 65536];
+    loop {
+        match f.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => h.update(&buf[..n]),
+            Err(e) => return err(format!("cannot hash {rel}: {e}")),
+        }
+    }
+    Ok(Artifact {
+        path: rel.to_string(),
+        sha256: hex::encode(h.finalize()),
+    })
+}
+
+/// Collect ONLY the files the worker wrote for one unit: the generated
+/// source (`src/<unit_id>.rs`) plus the test-crate files `setup_test_crate`
+/// wrote (`Cargo.toml`, `src/lib.rs`). Files that do not exist are skipped
+/// (a unit that failed before crate setup has fewer artifacts, not an
+/// error). Paths are sorted; `unit_id` is validated (no `..` escape via
+/// the generated path).
+///
+/// H2 (2026-11-19): the receipt used to list the whole git worktree via
+/// [`collect`] — 101 files from the factory checkout for a 1-file unit.
+/// Consumers counting artifacts (and humans reading receipts) were
+/// misled; assembly only ever looks for `<unit_id>.rs` anyway. The full
+/// walk stays available as [`collect`] for inspection tooling.
+pub fn collect_unit(root: &WorktreeRoot, path: &Path, unit_id: &str) -> Result<Vec<Artifact>> {
+    check_unit_id(unit_id)?;
+    let wt = scoped(root, path)?;
+    if !wt.is_dir() {
+        return err(format!("not a directory: '{}'", path.display()));
+    }
+    let mut artifacts = Vec::new();
+    for rel in [
+        format!("src/{unit_id}.rs"),
+        "Cargo.toml".to_string(),
+        "src/lib.rs".to_string(),
+    ] {
+        let full = wt.join(&rel);
+        if full.is_file() {
+            artifacts.push(hash_file(&full, &rel)?);
+        }
+    }
+    artifacts.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(artifacts)
+}
+
 /// Walk a worktree and hash every file: `[{path, sha256}]`.
 ///
 /// Paths are relative to the worktree root, sorted. VCS pointers and
@@ -287,23 +341,7 @@ fn collect_dir(dir: &Path, wt_root: &Path, out: &mut Vec<Artifact>) -> Result<()
                 .unwrap_or(&full)
                 .to_string_lossy()
                 .into_owned();
-            let mut h = Sha256::new();
-            let mut f = match fs::File::open(&full) {
-                Ok(f) => f,
-                Err(e) => return err(format!("cannot hash {rel}: {e}")),
-            };
-            let mut buf = [0u8; 65536];
-            loop {
-                match f.read(&mut buf) {
-                    Ok(0) => break,
-                    Ok(n) => h.update(&buf[..n]),
-                    Err(e) => return err(format!("cannot hash {rel}: {e}")),
-                }
-            }
-            out.push(Artifact {
-                path: rel,
-                sha256: hex::encode(h.finalize()),
-            });
+            out.push(hash_file(&full, &rel)?);
         }
     }
     for sub in subdirs {

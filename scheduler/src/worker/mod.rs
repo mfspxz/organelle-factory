@@ -42,6 +42,17 @@
 //!   A partial existing derive is MERGED in place (never a second derive
 //!   line — that is E0119, fb-durable FB2-U4 + FB4-U2), and a derive
 //!   carrying a non-standard macro (thiserror::Error) is left untouched.
+//! - Receipt `artifacts` lists ONLY the files the worker wrote for the
+//!   unit (`src/<id>.rs`, `Cargo.toml`, `src/lib.rs`), not the whole git
+//!   worktree (H2, 2026-11-19: the full walk listed 101 checkout files
+//!   for a 1-file unit). The Python worker still collects everything.
+//! - Receipts carry `test_tail_first` (the first test run's tail) next to
+//!   `test_tail` (the last run's tail), so repair efficacy is measurable
+//!   (H5, 2026-11-19). The Python worker keeps only the last tail.
+//! - `repair_outcome` on a repair error records the error message, not
+//!   just the exception type (H1, 2026-11-19): `repair_error: {Type}:
+//!   {msg}` (truncated to 500 chars), matching the generate-failure
+//!   format. The Python records the type only.
 
 pub mod adapters;
 pub mod worktree;
@@ -59,7 +70,7 @@ use worktree::{Artifact, WorktreeError, WorktreeRoot};
 
 /// An error inside the worker, carrying the Python exception type name
 /// for receipt messages (`generate failed: {Type}: {msg}` and
-/// `repair_error: {Type}`).
+/// `repair_error: {Type}: {msg}`).
 #[derive(Debug, Clone)]
 pub struct WorkerError {
     pub message: String,
@@ -1086,6 +1097,11 @@ fn new_receipt(assignment: &Assignment) -> Map<String, Value> {
     receipt.insert("artifacts".to_string(), Value::Array(Vec::new()));
     receipt.insert("test_pass".to_string(), Value::Bool(false));
     receipt.insert("test_tail".to_string(), Value::Array(Vec::new()));
+    // H5 (2026-11-19): the FIRST test run's tail, kept alongside
+    // `test_tail` (the LAST run's tail) so repair efficacy — errors
+    // before vs after the repair round — is measurable from the receipt.
+    // Set after the first test run; stays empty when no test ran.
+    receipt.insert("test_tail_first".to_string(), Value::Array(Vec::new()));
     receipt.insert(
         "elapsed_secs".to_string(),
         Value::Number(serde_json::Number::from_f64(0.0).unwrap()),
@@ -1113,6 +1129,13 @@ fn set_elapsed(receipt: &mut Map<String, Value>, t0: Instant) {
 fn set_tail(receipt: &mut Map<String, Value>, lines: Vec<String>) {
     receipt.insert(
         "test_tail".to_string(),
+        Value::Array(lines.into_iter().map(Value::String).collect()),
+    );
+}
+
+fn set_first_tail(receipt: &mut Map<String, Value>, lines: Vec<String>) {
+    receipt.insert(
+        "test_tail_first".to_string(),
         Value::Array(lines.into_iter().map(Value::String).collect()),
     );
 }
@@ -1267,6 +1290,9 @@ pub fn run_assignment_with(
     receipt.insert("timed_out".to_string(), Value::Bool(timed_out));
     let mut tail = tail_lines(&output, 60);
     set_tail(&mut receipt, tail.clone());
+    // H5: snapshot the first run's tail before any repair run overwrites
+    // `test_tail`.
+    set_first_tail(&mut receipt, tail.clone());
     let mut test_pass = exit_code == 0 && !timed_out;
     receipt.insert("test_pass".to_string(), Value::Bool(test_pass));
 
@@ -1330,15 +1356,27 @@ pub fn run_assignment_with(
                 "repair_attempts".to_string(),
                 Value::Number(serde_json::Number::from(1)),
             );
+            // H1 (2026-11-19): record the error MESSAGE, not just the
+            // exception type — a bare `repair_error: AdapterError` is
+            // unroutable (550b attempt-1 repair failure). Format matches
+            // the generate-failure arm; empty message falls back to the
+            // bare type so the value never ends in a dangling colon.
+            let detail = if e.message.is_empty() {
+                e.py_type.to_string()
+            } else {
+                format!("{}: {}", e.py_type, truncate_chars(&e.message, 500))
+            };
             receipt.insert(
                 "repair_outcome".to_string(),
-                Value::String(format!("repair_error: {}", e.py_type)),
+                Value::String(format!("repair_error: {detail}")),
             );
         }
     }
 
-    // 4. Collect artifacts.
-    match worktree::collect(roots, Path::new(&assignment.worktree)) {
+    // 4. Collect artifacts — ONLY the files the worker wrote for this
+    // unit (H2, 2026-11-19). The full-worktree walk listed the entire
+    // factory checkout (101 files) as "artifacts" of a 1-file unit.
+    match worktree::collect_unit(roots, Path::new(&assignment.worktree), &unit_id) {
         Ok(artifacts) => {
             let artifacts: Vec<Value> = artifacts
                 .into_iter()

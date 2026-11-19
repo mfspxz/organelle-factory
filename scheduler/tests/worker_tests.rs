@@ -57,6 +57,11 @@ struct MockAdapter {
 struct MockInner {
     code: String,
     fail: bool,
+    /// Fail ONLY on this 0-based call index (None = never; used for the
+    /// H1 repair-error test, where generate #1 succeeds and the repair
+    /// generate fails).
+    fail_on: Option<usize>,
+    fail_msg: String,
     calls: Mutex<Vec<(String, i64, u64)>>,
 }
 
@@ -70,6 +75,22 @@ impl MockAdapter {
             inner: Arc::new(MockInner {
                 code: code.to_string(),
                 fail,
+                fail_on: None,
+                fail_msg: "mock induced failure".to_string(),
+                calls: Mutex::new(Vec::new()),
+            }),
+        }
+    }
+
+    /// Fail only on call `idx` (0-based) with `msg`; all other calls
+    /// return `code`.
+    fn failing_on_call(code: &str, idx: usize, msg: &str) -> Self {
+        Self {
+            inner: Arc::new(MockInner {
+                code: code.to_string(),
+                fail: false,
+                fail_on: Some(idx),
+                fail_msg: msg.to_string(),
                 calls: Mutex::new(Vec::new()),
             }),
         }
@@ -88,13 +109,12 @@ impl Generator for MockAdapter {
         timeout_secs: u64,
     ) -> Result<String, AdapterError> {
         assert!(!prompt.trim().is_empty(), "prompt must be non-empty");
-        self.inner
-            .calls
-            .lock()
-            .unwrap()
-            .push((prompt.to_string(), max_tokens, timeout_secs));
-        if self.inner.fail {
-            return Err(AdapterError::new("mock induced failure"));
+        let mut calls = self.inner.calls.lock().unwrap();
+        let idx = calls.len();
+        calls.push((prompt.to_string(), max_tokens, timeout_secs));
+        drop(calls);
+        if self.inner.fail || self.inner.fail_on == Some(idx) {
+            return Err(AdapterError::new(self.inner.fail_msg.clone()));
         }
         Ok(self.inner.code.clone())
     }
@@ -190,6 +210,41 @@ fn worktree_create_collect_destroy_lifecycle() {
     let result = worktree::destroy(&roots, &path, false).unwrap();
     assert!(result.removed);
     assert!(!path.exists());
+}
+
+#[test]
+fn worktree_collect_unit_scopes_to_worker_outputs() {
+    // H2: collect_unit lists ONLY src/<unit>.rs + Cargo.toml + src/lib.rs
+    // — never the repo checkout files (README.md) or stray worktree files.
+    let (_dir, roots) = temp_git_repo();
+    let path = temp_worktree(&roots, "scope");
+    std::fs::create_dir_all(path.join("src")).unwrap();
+    std::fs::write(path.join("src/u9.rs"), "pub struct U9;\n").unwrap();
+    std::fs::write(path.join("Cargo.toml"), "[package]\n").unwrap();
+    std::fs::write(path.join("src/lib.rs"), "pub mod u9;\n").unwrap();
+    std::fs::write(path.join("src/junk.txt"), "not an output").unwrap();
+    std::fs::write(path.join("junk.md"), "not an output").unwrap();
+    let artifacts = worktree::collect_unit(&roots, &path, "u9").unwrap();
+    let paths: Vec<&str> = artifacts.iter().map(|a| a.path.as_str()).collect();
+    assert_eq!(paths, vec!["Cargo.toml", "src/lib.rs", "src/u9.rs"]);
+    for a in &artifacts {
+        assert_eq!(a.sha256.len(), 64);
+    }
+    // A unit with no generated file still collects the crate files the
+    // worker wrote (they exist in this worktree); only the missing unit
+    // file is skipped.
+    let no_unit = worktree::collect_unit(&roots, &path, "u-none").unwrap();
+    let no_unit_paths: Vec<&str> = no_unit.iter().map(|a| a.path.as_str()).collect();
+    assert_eq!(no_unit_paths, vec!["Cargo.toml", "src/lib.rs"]);
+    // A worktree with no worker-written files at all collects nothing.
+    let bare = temp_worktree(&roots, "bare");
+    assert!(worktree::collect_unit(&roots, &bare, "u-none")
+        .unwrap()
+        .is_empty());
+    // A hostile unit_id cannot escape via the generated path.
+    assert!(worktree::collect_unit(&roots, &path, "../escape").is_err());
+    worktree::destroy(&roots, &bare, false).unwrap();
+    worktree::destroy(&roots, &path, false).unwrap();
 }
 
 #[test]
@@ -308,6 +363,7 @@ fn worker_receipt_has_all_required_fields() {
         "artifacts",
         "test_pass",
         "test_tail",
+        "test_tail_first",
         "elapsed_secs",
     ] {
         assert!(receipt.get(field).is_some(), "missing receipt field {field}");
@@ -317,17 +373,27 @@ fn worker_receipt_has_all_required_fields() {
     assert_eq!(receipt["valence"], json!("Positive"));
     assert_eq!(receipt["test_pass"], json!(true));
     assert!(receipt["test_tail"].is_array());
+    assert!(receipt["test_tail_first"].is_array());
+    // No repair ran, so the first tail equals the last tail.
+    assert_eq!(receipt["test_tail_first"], receipt["test_tail"]);
     assert!(receipt["elapsed_secs"].as_f64().unwrap() >= 0.0);
     let rel = format!("src/{}.rs", assignment.unit_id);
-    assert!(
-        receipt["artifacts"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|a| a["path"] == json!(rel)),
-        "generated file missing from artifacts: {}",
+    // H2: artifacts are ONLY the files the worker wrote — the generated
+    // unit, the test-crate manifest, and the lib shim. The worktree also
+    // holds the repo checkout (README.md) and the worker must not list it.
+    let arts = receipt["artifacts"].as_array().unwrap();
+    let mut paths: Vec<&str> = arts.iter().map(|a| a["path"].as_str().unwrap()).collect();
+    paths.sort_unstable();
+    let mut want = vec!["Cargo.toml", rel.as_str(), "src/lib.rs"];
+    want.sort_unstable();
+    assert_eq!(
+        paths, want,
+        "artifacts must be exactly the worker-written files: {}",
         receipt["artifacts"]
     );
+    for a in arts {
+        assert_eq!(a["sha256"].as_str().unwrap().len(), 64);
+    }
     worktree::destroy(&roots, &wt, false).unwrap();
 }
 
@@ -445,6 +511,70 @@ fn worker_repair_skipped_when_budget_short() {
     assert_eq!(receipt["repair_attempts"], json!(0));
     assert!(receipt.get("repair_outcome").is_none());
     assert_eq!(mock.calls().len(), 1);
+    worktree::destroy(&roots, &wt, false).unwrap();
+}
+
+#[test]
+fn worker_repair_error_records_message() {
+    // H1 (2026-11-19): a repair-round adapter failure must record the
+    // error MESSAGE in repair_outcome, not just the exception type —
+    // attempt 1 of the 550b model test died with a bare
+    // `repair_error: AdapterError` and the cause was unroutable.
+    let (_dir, roots) = temp_git_repo();
+    let wt = temp_worktree(&roots, "repairerr");
+    let mock = MockAdapter::failing_on_call(
+        MOCK_CODE,
+        1, // generate #1 succeeds; the repair generate fails
+        "HTTP 503 Service Unavailable: upstream flap (simulated)",
+    );
+    let mut assignment = make_assignment(&wt.to_string_lossy());
+    assignment.test_cmd = "false".to_string();
+    assignment.timeout_secs = 600;
+    let receipt = run_assignment_with(&assignment, &roots, &|_| {
+        Ok(Box::new(mock.clone()) as Box<dyn Generator>)
+    });
+    assert_eq!(mock.calls().len(), 2, "generate + one repair attempt");
+    assert_eq!(receipt["repair_attempts"], json!(1));
+    assert_eq!(
+        receipt["repair_outcome"],
+        json!("repair_error: AdapterError: HTTP 503 Service Unavailable: upstream flap (simulated)")
+    );
+    // The original failure evidence survives: first tail still present.
+    assert!(receipt["test_tail_first"].is_array());
+    worktree::destroy(&roots, &wt, false).unwrap();
+}
+
+#[test]
+fn worker_receipt_keeps_first_test_tail() {
+    // H5 (2026-11-19): test_tail_first keeps the FIRST run's tail after
+    // the repair run overwrites test_tail, so repair efficacy
+    // (errors before -> after) is measurable from the receipt.
+    let (_dir, roots) = temp_git_repo();
+    let wt = temp_worktree(&roots, "firsttail");
+    let mock = MockAdapter::new();
+    let mut assignment = make_assignment(&wt.to_string_lossy());
+    // Each test invocation bumps a counter file and echoes its run number.
+    assignment.test_cmd = "n=$(cat .runcount 2>/dev/null || echo 0); n=$((n+1)); echo $n > .runcount; echo attempt-$n-marker; false".to_string();
+    assignment.timeout_secs = 600;
+    let receipt = run_assignment_with(&assignment, &roots, &|_| {
+        Ok(Box::new(mock.clone()) as Box<dyn Generator>)
+    });
+    assert_eq!(receipt["repair_attempts"], json!(1));
+    assert_eq!(receipt["repair_outcome"], json!("still_failing"));
+    let first = receipt["test_tail_first"].as_array().unwrap();
+    let last = receipt["test_tail"].as_array().unwrap();
+    assert!(
+        first.iter().any(|l| l.as_str().unwrap().contains("attempt-1-marker")),
+        "first tail should hold run 1: {first:?}"
+    );
+    assert!(
+        last.iter().any(|l| l.as_str().unwrap().contains("attempt-2-marker")),
+        "last tail should hold run 2: {last:?}"
+    );
+    assert!(
+        !first.iter().any(|l| l.as_str().unwrap().contains("attempt-2-marker")),
+        "first tail must not be overwritten by the repair run: {first:?}"
+    );
     worktree::destroy(&roots, &wt, false).unwrap();
 }
 
