@@ -65,6 +65,18 @@
     "input": "pub enum Color {\n    Red,\n    Blue,\n}\n",
     "serde_import": "use serde::{Deserialize, Serialize};\npub enum Color {\n    Red,\n    Blue,\n}\n"
   },
+  "error_doc_comment_no_downgrade": {
+    "both": "use serde::{Deserialize, Serialize};\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Counts {\n    /// Error count from the last run.\n    pub errors: u64,\n}\n",
+    "derives": "#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Counts {\n    /// Error count from the last run.\n    pub errors: u64,\n}\n",
+    "input": "pub struct Counts {\n    /// Error count from the last run.\n    pub errors: u64,\n}\n",
+    "serde_import": "use serde::{Deserialize, Serialize};\npub struct Counts {\n    /// Error count from the last run.\n    pub errors: u64,\n}\n"
+  },
+  "error_enum_full_derive_downgraded": {
+    "both": "use serde::{Deserialize, Serialize};\n#[derive(Debug)]\npub enum LoadError {\n    Io(std::io::Error),\n    Json(serde_json::Error),\n}\n",
+    "derives": "use serde::{Deserialize, Serialize};\n#[derive(Debug)]\npub enum LoadError {\n    Io(std::io::Error),\n    Json(serde_json::Error),\n}\n",
+    "input": "use serde::{Deserialize, Serialize};\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub enum LoadError {\n    Io(std::io::Error),\n    Json(serde_json::Error),\n}\n",
+    "serde_import": "use serde::{Deserialize, Serialize};\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub enum LoadError {\n    Io(std::io::Error),\n    Json(serde_json::Error),\n}\n"
+  },
   "indented_nested_struct": {
     "both": "use serde::{Deserialize, Serialize};\nmod inner {\n    #[derive(Debug, Clone, Serialize, Deserialize)]\n    pub struct Bar;\n}\n",
     "derives": "mod inner {\n    #[derive(Debug, Clone, Serialize, Deserialize)]\n    pub struct Bar;\n}\n",

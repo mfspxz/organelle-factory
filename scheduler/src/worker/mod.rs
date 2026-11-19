@@ -396,7 +396,7 @@ pub fn build_prompt(assignment: &Assignment) -> Result<String> {
     s.push_str("- Include a #[cfg(test)] module with unit tests proving the behavior.\n");
     s.push_str("- The code must compile under `cargo test` with no warnings treated as errors.\n");
     s.push_str("- EVERY struct and enum you define MUST carry #[derive(Debug, Clone, Serialize, Deserialize)] UNLESS a field cannot support one of those derives (see next rule). No other exceptions.\n");
-    s.push_str("- If a field cannot support a derive, DROP that derive for the whole struct — never derive what cannot compile. AtomicU64/Atomic* are not Clone or Serialize: omit Clone and Serialize/Deserialize (keep Debug; implement Clone manually via load+new ONLY if the code actually clones the struct). Trait objects (Box<dyn ...>) and &mut references are not Clone, Serialize, or Debug: omit all four derives, or implement Debug manually. Channels, JoinHandle, File, RefCell are not Clone or Serialize: omit Clone and Serialize/Deserialize (keep Debug). Where a single field blocks Serialize but the rest of the struct is serializable, mark that field #[serde(skip)] instead of dropping Serialize (the field type must implement Default for Deserialize; AtomicU64 does).\n");
+    s.push_str("- If a field cannot support a derive, DROP that derive for the whole struct — never derive what cannot compile. AtomicU64/Atomic* are not Clone or Serialize: omit Clone and Serialize/Deserialize (keep Debug; implement Clone manually via load+new ONLY if the code actually clones the struct). Trait objects (Box<dyn ...>) and &mut references are not Clone, Serialize, or Debug: omit all four derives, or implement Debug manually. Channels, JoinHandle, File, RefCell are not Clone or Serialize: omit Clone and Serialize/Deserialize (keep Debug). Error types (std::io::Error, serde_json::Error, rusqlite::Error, Box<dyn Error>, thiserror enums holding them) are not Clone or Serialize: error enums/structs derive Debug only (thiserror's own #[derive(Error)] is separate and fine). Where a single field blocks Serialize but the rest of the struct is serializable, mark that field #[serde(skip)] instead of dropping Serialize (the field type must implement Default for Deserialize; AtomicU64 does).\n");
     s.push_str("- Write exactly ONE #[derive(...)] line per struct or enum — never two derive lines on the same item (duplicate derives are a compile error).\n");
     s.push_str("- The organelle struct named in the assignment MUST be a unit struct (no fields) that implements Organelle directly. Data it needs lives in separate plain structs with different names. Never name a data struct after the organelle, and never create a second `<Name>Organelle` struct — the assembler constructs the named struct with `Box::new(<Name>)`, which only works for a unit struct.\n");
     s.push_str("\nREAL organelle_core API (use EXACTLY this; do not invent methods):\n");
@@ -442,8 +442,11 @@ pub fn ensure_serde_import(code: &str) -> String {
 /// `Atomic*` is neither Clone nor Serialize; trait objects (`dyn`) are
 /// neither Clone, Serialize, nor Debug (no Debug bound); `&mut`,
 /// channels, `JoinHandle`, `File`, `Child`, `RefCell`/`Cell` are not Clone
-/// or Serialize. `dyn` additionally breaks Debug, so a body containing it
-/// gets NO derive at all; other markers downgrade to `#[derive(Debug)]`.
+/// or Serialize; error types (`std::io::Error`, `serde_json::Error`,
+/// `rusqlite::Error`, `anyhow::Error`, any type literally named `Error`)
+/// are not Clone or Serialize. `dyn` additionally breaks Debug, so a body
+/// containing it gets NO derive at all; other markers downgrade to
+/// `#[derive(Debug)]`.
 fn derive_markers(body: &str) -> (bool, bool) {
     let has_token = |tok: &str| {
         body.split(|c: char| !c.is_alphanumeric() && c != '_')
@@ -453,7 +456,13 @@ fn derive_markers(body: &str) -> (bool, bool) {
     let has_atomic = body
         .split(|c: char| !c.is_alphanumeric() && c != '_')
         .any(|w| w.starts_with("Atomic"));
+    let has_error = has_token("Error")
+        || body.contains("io::Error")
+        || body.contains("serde_json::Error")
+        || body.contains("rusqlite::Error")
+        || body.contains("anyhow::Error");
     let has_other = has_atomic
+        || has_error
         || ["Receiver", "JoinHandle", "MutexGuard", "RwLockReadGuard", "RwLockWriteGuard", "RefCell", "Cell", "File", "Child"]
         .iter()
         .any(|t| has_token(t))
@@ -467,13 +476,17 @@ fn derive_markers(body: &str) -> (bool, bool) {
 /// until the braces balance, a `;` ends a unit/tuple item, or the cap.
 /// Brace counting is naive (braces in strings/comments miscount) — good
 /// enough for generated item definitions, which carry no such braces.
+/// Comment-only lines are excluded: a doc comment mentioning `Error` must
+/// not downgrade a struct that holds no error-typed field.
 fn item_body(lines: &[&str], start: usize) -> String {
     let mut body = String::new();
     let mut depth: i32 = 0;
     let mut saw_brace = false;
     for line in lines.iter().skip(start).take(120) {
-        body.push_str(line);
-        body.push('\n');
+        if !line.trim_start().starts_with("//") {
+            body.push_str(line);
+            body.push('\n');
+        }
         for c in line.chars() {
             match c {
                 '{' => {
