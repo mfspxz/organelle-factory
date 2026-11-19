@@ -18,6 +18,10 @@ pub mod organelle;
 pub mod parser;
 pub mod partition;
 pub mod state;
+/// Headless factory worker: Rust port of `workers/worker.py` + `workers/worktree.py`
+/// + `workers/adapters/` (TASK 4 Phase E). The Python files stay as reference/archive;
+/// this module is the live worker. Binary: `src/bin/factory-worker.rs`.
+pub mod worker;
 
 use thiserror::Error;
 

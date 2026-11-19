@@ -1,0 +1,12 @@
+Word-count pipeline
+RULES:
+- Keep functions pure and total.
+- Every unit must include unit tests.
+- No network access, no filesystem writes outside the worktree.
+TYPES:
+1: struct=WordCounter; in=%global:Text; out=%global:WordCount
+2: struct=WordReport; in=%global:WordCount; out=%domain:Report
+WIRING:
+1.0 -> 2.0
+1. Count the words in the input text
+2. Render a short report from the word count

@@ -17,6 +17,7 @@ use organelle_factory::organelle::{
     factory_assemble_organelle, factory_dispatch_organelle,
 };
 use organelle_host::{CallContext, CallVerdict, Host};
+use organelle_manifest::Transport;
 use serde_json::{json, Value};
 
 const WORK_ORDER: &str = r#"
@@ -97,7 +98,7 @@ fn plan_op_runs_through_host_with_chained_receipts() {
     let out = host
         .call(&ctx, "fx", "plan", json!({"work_order_text": WORK_ORDER}))
         .expect("plan succeeds");
-    let units = out.get("units").and_then(|u| u.as_array()).unwrap();
+    let units = out.output.get("units").and_then(|u| u.as_array()).unwrap();
     assert_eq!(units.len(), 2, "two goals -> two units");
     assert_eq!(units[0].get("id").and_then(|v| v.as_str()), Some("u1"));
     host.verify_chain().expect("chain verifies after invocation");
@@ -138,12 +139,13 @@ fn dispatch_round_runs_honestly_with_grant() {
         .call_with_grant(
             &grant,
             None,
+            Transport::Native,
             "fx",
             "dispatch_round",
             json!({"workdir": workdir.to_string_lossy(), "work_order_text": WORK_ORDER, "parallel": 1}),
         )
         .expect("dispatch_round executes");
-    let outcomes = out.get("outcomes").and_then(|o| o.as_array()).unwrap();
+    let outcomes = out.output.get("outcomes").and_then(|o| o.as_array()).unwrap();
     assert!(!outcomes.is_empty());
     // No worker layer in this sandbox -> honest Failed outcome, never faked.
     let status = outcomes[0].get("status").and_then(|s| s.as_str()).unwrap();
@@ -164,6 +166,7 @@ fn queue_status_reads_persisted_state() {
     let _ = host.call_with_grant(
         &grant,
         None,
+        Transport::Native,
         "fx",
         "dispatch_round",
         json!({"workdir": workdir.to_string_lossy(), "work_order_text": WORK_ORDER, "parallel": 1}),
@@ -177,7 +180,7 @@ fn queue_status_reads_persisted_state() {
             json!({"workdir": workdir.to_string_lossy()}),
         )
         .expect("queue_status reads state");
-    let units = out.get("units").and_then(|u| u.as_array()).unwrap();
+    let units = out.output.get("units").and_then(|u| u.as_array()).unwrap();
     assert_eq!(units.len(), 2);
     host.verify_chain().expect("chain verifies");
     let _ = std::fs::remove_dir_all(&workdir);
@@ -197,9 +200,9 @@ fn assemble_preview_and_honest_error_path() {
             json!({"workdir": workdir.to_string_lossy(), "work_order_text": WORK_ORDER}),
         )
         .expect("preview succeeds");
-    assert_eq!(out.get("ready").and_then(|v| v.as_bool()), Some(false));
+    assert_eq!(out.output.get("ready").and_then(|v| v.as_bool()), Some(false));
     assert_eq!(
-        out.get("units").and_then(|u| u.as_array()).map(|a| a.len()),
+        out.output.get("units").and_then(|u| u.as_array()).map(|a| a.len()),
         Some(2)
     );
     // assemble on an unfinished queue: honest failure, receipted.
@@ -208,6 +211,7 @@ fn assemble_preview_and_honest_error_path() {
         .call_with_grant(
             &grant,
             None,
+            Transport::Native,
             "fa",
             "assemble",
             json!({"workdir": workdir.to_string_lossy(), "work_order_text": WORK_ORDER}),

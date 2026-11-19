@@ -51,6 +51,9 @@ def _post_with_local_key(url: str, payload: dict, timeout_secs: int) -> dict:
         headers={
             "Content-Type": "application/json",
             "Authorization": "Bearer " + (_local_bearer() or ""),
+            # workers.dev sits behind Cloudflare bot checks: a bare urllib
+            # UA gets a 403 before auth is even evaluated (proven 2026-11-18).
+            "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36",
         },
     )
     try:
