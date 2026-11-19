@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Organelle Factory</title>
+<style>
+  :root { color-scheme: dark; }
+  body { font-family: system-ui, sans-serif; background: #0d1117; color: #e6edf3;
+         margin: 0; padding: 24px; max-width: 940px; margin-inline: auto; }
+  h1 { font-size: 1.4rem; margin-bottom: 4px; }
+  p.hint { color: #8b949e; margin-top: 0; font-size: 0.9rem; }
+  textarea { width: 100%; min-height: 220px; background: #161b22; color: #e6edf3;
+             border: 1px solid #30363d; border-radius: 6px; padding: 10px;
+             font-family: ui-monospace, monospace; font-size: 0.85rem; box-sizing: border-box; }
+  button { background: #238636; color: #fff; border: none; border-radius: 6px;
+           padding: 10px 28px; font-size: 1rem; cursor: pointer; margin-top: 10px; }
+  button:disabled { background: #30363d; cursor: default; }
+  #progress { background: #010409; border: 1px solid #30363d; border-radius: 6px;
+              min-height: 160px; max-height: 320px; overflow-y: auto; padding: 10px;
+              margin-top: 18px; font-family: ui-monospace, monospace; font-size: 0.8rem;
+              white-space: pre-wrap; }
+  #results { margin-top: 18px; }
+  .ok { color: #3fb950; } .fail { color: #f85149; } .info { color: #58a6ff; }
+  .hash { font-family: ui-monospace, monospace; font-size: 0.85rem; background: #161b22;
+          border: 1px solid #30363d; border-radius: 4px; padding: 4px 8px;
+          display: inline-block; word-break: break-all; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.85rem; margin-top: 8px; }
+  td, th { border: 1px solid #30363d; padding: 6px 8px; text-align: left; }
+  th { background: #161b22; }
+  details { margin-top: 8px; }
+  summary { cursor: pointer; color: #58a6ff; }
+</style>
+</head>
+<body>
+<h1>Deterministic Organelle Factory</h1>
+<p class="hint">Paste a numbered-goal work order, hit <b>Build</b>. The raw input is SHA-256 hashed on ingest (genesis hash); every receipt carries it forward.</p>
+
+<textarea id="wo" placeholder="1. Build the counter organelle: accepts u64, emits receipts...&#10;2. Build the validator organelle: ..." ></textarea>
+<br>
+<button id="build">Build</button>
+<span id="status" style="margin-left:12px" class="info"></span>
+
+<h2>Progress</h2>
+<div id="progress"></div>
+
+<h2>Results</h2>
+<div id="results"><p class="hint">No build yet.</p></div>
+
+<script>
+(function () {
+  var wo = document.getElementById('wo');
+  var btn = document.getElementById('build');
+  var statusEl = document.getElementById('status');
+  var progEl = document.getElementById('progress');
+  var resEl = document.getElementById('results');
+  var currentJob = null;
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  }
+
+  function addLine(line) {
+    var cls = 'info';
+    if (/fail|error/i.test(line)) cls = 'fail';
+    else if (/complete|done|pass/i.test(line)) cls = 'ok';
+    progEl.innerHTML += '<span class="' + cls + '">' + esc(line) + '</span>\n';
+    progEl.scrollTop = progEl.scrollHeight;
+  }
+
+  function renderResult(data, jobId) {
+    var ok = data.exit_code === 0;
+    var html = '<p class="' + (ok ? 'ok' : 'fail') + '">Exit code: ' + data.exit_code +
+               ' — ' + (ok ? 'all units done, assembly tests passed' : 'BUILD FAILED') + '</p>';
+    html += '<p>Genesis hash (SHA-256 of raw input):<br><span class="hash">' +
+            esc(data.input_hash || '(unknown)') + '</span></p>';
+    var units = data.units || [];
+    html += '<h3>Units (' + units.length + ')</h3>';
+    if (units.length) {
+      html += '<table><tr><th>Unit</th><th>Valence</th><th>Input hash</th><th>Details</th></tr>';
+      units.forEach(function (u) {
+        var v = u.valence || '(n/a)';
+        var vcls = v === 'Positive' ? 'ok' : (v === 'Negative' ? 'fail' : 'info');
+        html += '<tr><td>' + esc(u.unit_id || u.unit || '(unnamed)') + '</td>' +
+                '<td class="' + vcls + '">' + esc(v) + '</td>' +
+                '<td><span class="hash" style="font-size:0.7rem">' + esc(u.input_hash || '(n/a)') + '</span></td>' +
+                '<td><details><summary>view</summary><pre>' + esc(JSON.stringify(u, null, 2)) + '</pre></details></td></tr>';
+      });
+      html += '</table>';
+    }
+    var comps = data.compositions || [];
+    html += '<h3>Compositions (' + comps.length + ')</h3>';
+    if (comps.length) {
+      html += '<table><tr><th>Composition</th><th>Input hash</th><th>Details</th></tr>';
+      comps.forEach(function (c) {
+        html += '<tr><td>' + esc(c.name || c.id || '(unnamed)') + '</td>' +
+                '<td><span class="hash" style="font-size:0.7rem">' + esc(c.input_hash || '(n/a)') + '</span></td>' +
+                '<td><details><summary>view</summary><pre>' + esc(JSON.stringify(c, null, 2)) + '</pre></details></td></tr>';
+      });
+      html += '</table>';
+    }
+    if (data.test_results) {
+      html += '<h3>Test results</h3><details open><summary>view</summary><pre>' +
+              esc(JSON.stringify(data.test_results, null, 2)) + '</pre></details>';
+    }
+    html += '<p><a href="/result/' + encodeURIComponent(jobId) + '" target="_blank">Raw bundle JSON</a></p>';
+    resEl.innerHTML = html;
+  }
+
+  btn.addEventListener('click', function () {
+    var text = wo.value.trim();
+    if (!text) { statusEl.textContent = 'Paste a work order first.'; return; }
+    btn.disabled = true;
+    progEl.innerHTML = '';
+    resEl.innerHTML = '<p class="hint">Building…</p>';
+    statusEl.textContent = 'starting…';
+    statusEl.className = 'info';
+
+    fetch('/build', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({work_order: text})
+    }).then(function (resp) {
+      return resp.json().then(function (data) { return {code: resp.status, data: data}; });
+    }).then(function (out) {
+      if (out.code !== 202) {
+        statusEl.textContent = 'Error: ' + (out.data.error || 'request failed');
+        statusEl.className = 'fail';
+        if (out.data.detail) addLine('DETAIL: ' + out.data.detail);
+        resEl.innerHTML = '<p class="fail">Build did not start: ' + esc(out.data.error || 'unknown') + '</p>';
+        btn.disabled = false;
+        return;
+      }
+      currentJob = out.data.job_id;
+      addLine('job: ' + currentJob);
+      addLine('genesis hash: ' + out.data.input_hash);
+      statusEl.textContent = 'running: ' + currentJob;
+      statusEl.className = 'info';
+
+      var src = new EventSource('/events/' + encodeURIComponent(currentJob));
+      src.onmessage = function (ev) { addLine(ev.data); };
+      src.addEventListener('done', function (ev) {
+        src.close();
+        var exitCode = 0;
+        try { exitCode = JSON.parse(ev.data).exit_code; } catch (e) {}
+        statusEl.textContent = exitCode === 0 ? 'done' : 'failed (exit ' + exitCode + ')';
+        statusEl.className = exitCode === 0 ? 'ok' : 'fail';
+        btn.disabled = false;
+        fetch('/result/' + encodeURIComponent(currentJob))
+          .then(function (r) { return r.json(); })
+          .then(function (data) { renderResult(data, currentJob); })
+          .catch(function () { resEl.innerHTML = '<p class="fail">Could not fetch results.</p>'; });
+      });
+      src.onerror = function () {
+        src.close();
+        fetch('/result/' + encodeURIComponent(currentJob))
+          .then(function (r) { return r.json(); })
+          .then(function (data) {
+            if (data.status === 'done') {
+              statusEl.textContent = 'done (stream dropped)';
+              renderResult(data, currentJob);
+            } else {
+              statusEl.textContent = 'stream lost — still running';
+            }
+            btn.disabled = false;
+          });
+      };
+    }).catch(function (err) {
+      statusEl.textContent = 'request failed: ' + err;
+      statusEl.className = 'fail';
+      btn.disabled = false;
+    });
+  });
+})();
+</script>
+</body>
+</html>

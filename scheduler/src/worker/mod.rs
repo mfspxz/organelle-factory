@@ -49,6 +49,7 @@ pub mod worktree;
 use adapters::http::AdapterError;
 use adapters::Generator;
 use serde_json::{Map, Value};
+use std::collections::HashMap;
 use std::io::Read;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -546,6 +547,91 @@ fn item_body(lines: &[&str], start: usize) -> String {
     body
 }
 
+/// The type name declared on a `pub struct X` / `pub enum X` line
+/// (`pub struct Counter<'a>` -> `Counter`; `pub enum Color` -> `Color`).
+/// Returns `None` when the line declares no named item.
+fn item_name(line: &str) -> Option<String> {
+    let stripped = line.trim();
+    let rest = stripped
+        .strip_prefix("pub struct ")
+        .or_else(|| stripped.strip_prefix("pub enum "))?;
+    let name: String = rest
+        .chars()
+        .take_while(|c| c.is_alphanumeric() || *c == '_')
+        .collect();
+    if name.is_empty() {
+        None
+    } else {
+        Some(name)
+    }
+}
+
+/// Transitive derive markers for every `pub struct`/`pub enum` in the
+/// file: a type's markers are its own direct markers plus the markers of
+/// every locally-defined type named in its body, closed to a fixpoint.
+/// A struct holding a `CfProxyProvider` (which holds `AtomicU64`) cannot
+/// derive Clone/Serialize either — the direct scan alone misses that,
+/// and the guard used to upgrade such a holder to the full derive, which
+/// cannot compile (2026-11-18, fb-durable FB6-U1 x4: the pair struct
+/// failed identically across two providers because the guard rewrote the
+/// providers' correct `#[derive(Debug)]`). Duplicate names merge with OR
+/// (the safe direction: downgrade more, never less).
+fn collect_item_markers(lines: &[&str]) -> HashMap<String, (bool, bool)> {
+    let mut bodies: HashMap<String, String> = HashMap::new();
+    let mut markers: HashMap<String, (bool, bool)> = HashMap::new();
+    for (i, line) in lines.iter().enumerate() {
+        let stripped = line.trim();
+        if !(stripped.starts_with("pub struct ") || stripped.starts_with("pub enum ")) {
+            continue;
+        }
+        let Some(name) = item_name(line) else {
+            continue;
+        };
+        let body = item_body(lines, i);
+        let (dyn_m, other_m) = derive_markers(&body);
+        bodies
+            .entry(name.clone())
+            .and_modify(|b| {
+                b.push('\n');
+                b.push_str(&body);
+            })
+            .or_insert(body);
+        markers
+            .entry(name)
+            .and_modify(|(d, o)| {
+                *d |= dyn_m;
+                *o |= other_m;
+            })
+            .or_insert((dyn_m, other_m));
+    }
+    // Fixpoint: propagate markers through local type references. Bounded
+    // by the number of types; each round strictly grows the marked set
+    // or terminates.
+    for _ in 0..=bodies.len() {
+        let mut changed = false;
+        for (name, body) in &bodies {
+            let mut acc = markers[name];
+            for tok in body.split(|c: char| !c.is_alphanumeric() && c != '_') {
+                if tok == name {
+                    continue;
+                }
+                if let Some((d, o)) = markers.get(tok) {
+                    let next = (acc.0 || *d, acc.1 || *o);
+                    if next != acc {
+                        acc = next;
+                        changed = true;
+                    }
+                }
+            }
+            markers.insert(name.clone(), acc);
+        }
+        if !changed {
+            break;
+        }
+    }
+    markers
+}
+
 /// Derive macros the guard manages. Anything else in a derive list (e.g.
 /// `thiserror::Error`) is provider-owned: the guard leaves that derive
 /// line untouched rather than risk breaking the macro's own contract.
@@ -628,10 +714,21 @@ fn merge_derive(existing: &[String], target: &[&str], keep_extra: bool) -> Optio
 /// a derive carrying a non-standard macro (thiserror::Error) is left
 /// untouched — the provider owns it, and merging or downgrading it would
 /// break the macro's own contract (thiserror's Error impl needs Debug).
+///
+/// Transitive (2026-11-18, fb-durable FB6-U1 x4): the marker scan used
+/// to be shallow — a struct holding another local type that holds
+/// `AtomicU64` (or a trait object) looked marker-free, so the guard
+/// upgraded its correct `#[derive(Debug)]` to the full derive, which
+/// cannot compile. The failure reproduced identically across two
+/// providers because it was never the models' fault: the guard rewrote
+/// their output after generation, and the repair loop re-applied the
+/// same rewrite. Markers are now resolved transitively over local type
+/// references (see `collect_item_markers`) before any merge/insert.
 pub fn ensure_derives(code: &str) -> String {
     let derive = "#[derive(Debug, Clone, Serialize, Deserialize)]";
     let debug_only = "#[derive(Debug)]";
     let lines: Vec<&str> = code.split('\n').collect();
+    let markers = collect_item_markers(&lines);
     let mut out: Vec<String> = Vec::new();
     for (i, line) in lines.iter().enumerate() {
         let stripped = line.trim();
@@ -654,7 +751,13 @@ pub fn ensure_derives(code: &str) -> String {
                 }
             }
             let body = item_body(&lines, i);
-            let (has_dyn, has_other) = derive_markers(&body);
+            // Transitive markers: a holder of a marker-bearing local
+            // type inherits the markers (see collect_item_markers).
+            // Fall back to the direct scan only when the item has no
+            // name the pre-pass could key on.
+            let (has_dyn, has_other) = item_name(line)
+                .and_then(|n| markers.get(&n).copied())
+                .unwrap_or_else(|| derive_markers(&body));
             let indent_len = line.len() - line.trim_start().len();
             let indent = &line[..indent_len];
             match derive_idx {

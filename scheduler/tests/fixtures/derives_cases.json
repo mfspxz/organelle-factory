@@ -83,12 +83,6 @@
     "input": "mod inner {\n    pub struct Bar;\n}\n",
     "serde_import": "use serde::{Deserialize, Serialize};\nmod inner {\n    pub struct Bar;\n}\n"
   },
-  "plain_struct_no_import": {
-    "both": "use serde::{Deserialize, Serialize};\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo {\n    pub x: i32,\n}\n",
-    "derives": "#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo {\n    pub x: i32,\n}\n",
-    "input": "pub struct Foo {\n    pub x: i32,\n}\n",
-    "serde_import": "use serde::{Deserialize, Serialize};\npub struct Foo {\n    pub x: i32,\n}\n"
-  },
   "lifetime_mut_ref_downgraded": {
     "both": "use serde::{Deserialize, Serialize};\n#[derive(Debug)]\npub struct Counter<'a> {\n    pub conn: &'a mut rusqlite::Connection,\n    pub commits: u64,\n}\n",
     "derives": "#[derive(Debug)]\npub struct Counter<'a> {\n    pub conn: &'a mut rusqlite::Connection,\n    pub commits: u64,\n}\n",
@@ -106,6 +100,12 @@
     "derives": "use std::sync::atomic::AtomicU64;\n#[derive(Debug)]\npub struct Seq {\n    pub seq: AtomicU64,\n}\n",
     "input": "use std::sync::atomic::AtomicU64;\n#[derive(Debug, Clone)]\npub struct Seq {\n    pub seq: AtomicU64,\n}\n",
     "serde_import": "use std::sync::atomic::AtomicU64;\nuse serde::{Deserialize, Serialize};\n#[derive(Debug, Clone)]\npub struct Seq {\n    pub seq: AtomicU64,\n}\n"
+  },
+  "plain_struct_no_import": {
+    "both": "use serde::{Deserialize, Serialize};\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo {\n    pub x: i32,\n}\n",
+    "derives": "#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo {\n    pub x: i32,\n}\n",
+    "input": "pub struct Foo {\n    pub x: i32,\n}\n",
+    "serde_import": "use serde::{Deserialize, Serialize};\npub struct Foo {\n    pub x: i32,\n}\n"
   },
   "private_struct_untouched": {
     "both": "use serde::{Deserialize, Serialize};\nstruct Private;\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Pub;\n",
@@ -130,6 +130,24 @@
     "derives": "#[derive(Debug, thiserror::Error)]\npub enum LoadError {\n    #[error(\"io error: {0}\")]\n    Io(std::io::Error),\n}\n",
     "input": "#[derive(Debug, thiserror::Error)]\npub enum LoadError {\n    #[error(\"io error: {0}\")]\n    Io(std::io::Error),\n}\n",
     "serde_import": "use serde::{Deserialize, Serialize};\n#[derive(Debug, thiserror::Error)]\npub enum LoadError {\n    #[error(\"io error: {0}\")]\n    Io(std::io::Error),\n}\n"
+  },
+  "transitive_atomic_pair_downgraded": {
+    "both": "use std::sync::atomic::AtomicU64;\nuse serde::{Deserialize, Serialize};\n#[derive(Debug)]\npub struct CfProxyProvider {\n    pub model: String,\n    pub call_seq: AtomicU64,\n}\n#[derive(Debug)]\npub struct CfProxyProviderPair {\n    pub short: CfProxyProvider,\n    pub long: CfProxyProvider,\n}\n",
+    "derives": "use std::sync::atomic::AtomicU64;\nuse serde::{Deserialize, Serialize};\n#[derive(Debug)]\npub struct CfProxyProvider {\n    pub model: String,\n    pub call_seq: AtomicU64,\n}\n#[derive(Debug)]\npub struct CfProxyProviderPair {\n    pub short: CfProxyProvider,\n    pub long: CfProxyProvider,\n}\n",
+    "input": "use std::sync::atomic::AtomicU64;\nuse serde::{Deserialize, Serialize};\n#[derive(Debug)]\npub struct CfProxyProvider {\n    pub model: String,\n    pub call_seq: AtomicU64,\n}\n#[derive(Debug)]\npub struct CfProxyProviderPair {\n    pub short: CfProxyProvider,\n    pub long: CfProxyProvider,\n}\n",
+    "serde_import": "use std::sync::atomic::AtomicU64;\nuse serde::{Deserialize, Serialize};\n#[derive(Debug)]\npub struct CfProxyProvider {\n    pub model: String,\n    pub call_seq: AtomicU64,\n}\n#[derive(Debug)]\npub struct CfProxyProviderPair {\n    pub short: CfProxyProvider,\n    pub long: CfProxyProvider,\n}\n"
+  },
+  "transitive_atomic_pair_no_derive": {
+    "both": "use std::sync::atomic::AtomicU64;\nuse serde::{Deserialize, Serialize};\n#[derive(Debug)]\npub struct CfProxyProvider {\n    pub model: String,\n    pub call_seq: AtomicU64,\n}\n#[derive(Debug)]\npub struct CfProxyProviderPair {\n    pub short: CfProxyProvider,\n    pub long: CfProxyProvider,\n}\n",
+    "derives": "use std::sync::atomic::AtomicU64;\nuse serde::{Deserialize, Serialize};\n#[derive(Debug)]\npub struct CfProxyProvider {\n    pub model: String,\n    pub call_seq: AtomicU64,\n}\n#[derive(Debug)]\npub struct CfProxyProviderPair {\n    pub short: CfProxyProvider,\n    pub long: CfProxyProvider,\n}\n",
+    "input": "use std::sync::atomic::AtomicU64;\nuse serde::{Deserialize, Serialize};\n#[derive(Debug)]\npub struct CfProxyProvider {\n    pub model: String,\n    pub call_seq: AtomicU64,\n}\npub struct CfProxyProviderPair {\n    pub short: CfProxyProvider,\n    pub long: CfProxyProvider,\n}\n",
+    "serde_import": "use std::sync::atomic::AtomicU64;\nuse serde::{Deserialize, Serialize};\n#[derive(Debug)]\npub struct CfProxyProvider {\n    pub model: String,\n    pub call_seq: AtomicU64,\n}\npub struct CfProxyProviderPair {\n    pub short: CfProxyProvider,\n    pub long: CfProxyProvider,\n}\n"
+  },
+  "transitive_dyn_holder_no_derive": {
+    "both": "use serde::{Deserialize, Serialize};\npub struct Holder {\n    pub inner: Box<dyn EmbedProvider>,\n}\npub struct Pair {\n    pub a: Holder,\n    pub b: Holder,\n}\n",
+    "derives": "use serde::{Deserialize, Serialize};\npub struct Holder {\n    pub inner: Box<dyn EmbedProvider>,\n}\npub struct Pair {\n    pub a: Holder,\n    pub b: Holder,\n}\n",
+    "input": "use serde::{Deserialize, Serialize};\npub struct Holder {\n    pub inner: Box<dyn EmbedProvider>,\n}\npub struct Pair {\n    pub a: Holder,\n    pub b: Holder,\n}\n",
+    "serde_import": "use serde::{Deserialize, Serialize};\npub struct Holder {\n    pub inner: Box<dyn EmbedProvider>,\n}\npub struct Pair {\n    pub a: Holder,\n    pub b: Holder,\n}\n"
   },
   "use_lines_then_code": {
     "both": "use std::collections::HashMap;\nuse organelle_core::Organelle;\nuse serde::{Deserialize, Serialize};\n\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Foo;\n",
