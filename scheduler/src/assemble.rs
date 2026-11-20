@@ -700,7 +700,7 @@ pub fn generate_lib_rs(
                 .map(|c| format!("\"{c}\".to_string()"))
                 .collect();
             out.push_str(
-                "        let codons: Vec<String> = manifests.iter().map(|m| m.base.codon.clone()).collect();\n",
+                "        let mut codons: Vec<String> = manifests.iter().map(|m| m.base.codon.clone()).collect(); codons.sort();\n",
             );
             out.push_str(&format!(
                 "        assert_eq!(codons, vec![{}]);\n",

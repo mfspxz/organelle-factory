@@ -529,6 +529,13 @@ pub fn build_typed_prompt(assignment: &Assignment) -> Result<String> {
     s.push_str("- `pub struct TypedOutcome<O> { pub output: O, pub truth: ClaimTruth, pub provenance: PayloadProvenance }`\n");
     s.push_str("- `ClaimTruth::proven(basis)` / `::candidate(basis)` / `::disproven(basis)`; `PayloadProvenance::computed_locally(&input_value, \"codon@version\")`; `TypedError::validation(msg)` / `::not_found(msg)` / `::denied(msg)` / `::internal(msg)`.\n");
     s.push_str("- `TypedDispatcher::new(organelle_host::Host::new(), LockRegistry::with_go50())`, `dispatcher.register_typed(MyStruct::new())`, `organelle_typed::validate_manifest_v1(&manifest, &locks)`.\n");
+    // The r3 probe failed on invented test-side API (13 compile errors,
+    // all in tests): `dispatch_typed` does not exist, neither does
+    // `EnvironmentCapsule::default()`, and `HostRef` is implemented for
+    // `Host`, not for `Arc<Host>`. Pin the real shapes here so the next
+    // typed unit cannot invent them.
+    s.push_str("- Round-trip test through the dispatcher (EXACT — there is NO `dispatch_typed` method): `let ok = d.dispatch(organelle_typed::InvocationEnvelope::native(\"test\", CODON, \"ping\", serde_json::json!({\"message\": \"hi\"}))).unwrap(); assert_eq!(ok.output[\"echo\"], serde_json::json!(\"hi\"));` — `dispatch` takes an `InvocationEnvelope` (native(caller, codon, op, input: Value)) and returns `Result<TypedCallOk, TypedDispatchError>`; `ok.output` is the JSON `Value`.\n");
+    s.push_str("- Direct `handle_typed` calls in tests (negative cases only): the capsule is `EnvironmentCapsule::from_context(&organelle_host::CallContext::new(\"test\", vec![]))` — there is NO `EnvironmentCapsule::default()`. The host is `let host = organelle_host::Host::new();` (an `Arc<Host>`); pass `host.as_ref()` as the `&dyn HostRef` — `HostRef` is implemented for `Host`, NOT for `Arc<Host>`, so `&host` does not compile.\n");
     Ok(s)
 }
 
@@ -1748,6 +1755,13 @@ impl Organelle for ProbeAdapter {
         assert!(prompt.contains("pub fn new() -> Self"));
         assert!(prompt.contains("manifests/<codon>.v1.json"));
         assert!(!prompt.contains("MUST be a unit struct"));
+        // r3 probe fix: the real test-side API is pinned (no
+        // `dispatch_typed`, no `EnvironmentCapsule::default()`,
+        // `host.as_ref()` for the &dyn HostRef).
+        assert!(prompt.contains("InvocationEnvelope::native"));
+        assert!(prompt.contains("NO `dispatch_typed`"));
+        assert!(prompt.contains("from_context"));
+        assert!(prompt.contains("host.as_ref()"));
 
         let plain = typed_assignment(&wt, false);
         let prompt = build_prompt(&plain).unwrap();
