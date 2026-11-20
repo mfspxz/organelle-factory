@@ -18,6 +18,9 @@ pub mod organelle;
 pub mod parser;
 pub mod partition;
 pub mod state;
+/// Typed-organelle support (OQ-1 fix): work-order dep injection,
+/// the typedness assertion, codon extraction, manifest discovery.
+pub mod typed;
 /// Headless factory worker: Rust port of `workers/worker.py` + `workers/worktree.py`
 /// + `workers/adapters/` (TASK 4 Phase E). The Python files stay as reference/archive;
 /// this module is the live worker. Binary: `src/bin/factory-worker.rs`.
@@ -38,6 +41,11 @@ pub enum FactoryError {
     Dispatch(String),
     #[error("assembly error: {0}")]
     Assembly(String),
+    /// A unit claiming typed has no typed references (OQ-1 fix): the
+    /// green-stub hole — the factory used to report full green on a
+    /// plain `Organelle` stub ordered as typed.
+    #[error("typedness check failed: {0}")]
+    Typedness(String),
     #[error("io error at {path}: {source}")]
     Io {
         path: String,

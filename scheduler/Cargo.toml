@@ -12,6 +12,9 @@ path = "src/main.rs"
 organelle-core = { path = "../../core" }
 organelle-host = { path = "../../../organelles/crates/organelle-host" }
 organelle-manifest = { path = "../../../organelles/crates/organelle-manifest" }
+# OQ-1 fix: the assembler validates carried-through typed manifests
+# (validate_manifest_v1_json) before the assembly's cargo test runs.
+organelle-typed = { path = "../../../organelles/crates/organelle-typed" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 sha2 = "0.10"

@@ -5,6 +5,7 @@
 //! ceilings that a worker may never exceed.
 
 use crate::parser::WorkOrder;
+use crate::typed::DepSpec;
 use crate::{FactoryError, Result};
 use organelle_core::TypeRef;
 use serde::{Deserialize, Serialize};
@@ -37,6 +38,16 @@ pub struct WorkUnit {
     pub inputs: Vec<TypeRef>,
     pub outputs: Vec<TypeRef>,
     pub constraints: Constraints,
+    /// True when this unit is a TYPED organelle (OQ-1 fix): it
+    /// implements `organelle_typed::TypedOrganelle` and composes via
+    /// the typed dispatcher. Default false (plain Composed unit).
+    #[serde(default)]
+    pub typed: bool,
+    /// Extra dependencies for this unit's test crate and the assembly
+    /// crate (OQ-1 fix: WO-driven dep injection, order-level). Empty
+    /// means the 8 defaults only.
+    #[serde(default)]
+    pub deps: Vec<DepSpec>,
 }
 
 impl WorkUnit {
@@ -59,7 +70,16 @@ impl WorkUnit {
             "CONSTRAINTS: at most {} files, at most {} lines of code total. Stay in scope: implement ONLY this goal.\n",
             self.constraints.max_files, self.constraints.max_lines
         ));
-        b.push_str("DELIVERABLE: a single Rust source file named `<unit-id>.rs` implementing the struct above as `organelle_core::Organelle`, with unit tests. It must compile against organelle-core and its tests must pass under `cargo test`.\n");
+        if self.typed {
+            b.push_str("TYPED UNIT: implement the struct above as `organelle_typed::TypedOrganelle` (NOT organelle_core::Organelle) — typed Input/Output, `manifest_v1()` returning the V1 manifest, `handle_typed`, and `pub fn new() -> Self`. Follow the ref-typed-hash pattern (manifest built in code, GO declarations validated against the GO-50 lock, truth + provenance as separate fields). Include a unit test that serializes `manifest_v1()` to `manifests/<codon>.v1.json` (the assembler carries it through and validates it).\n");
+            if !self.deps.is_empty() {
+                let names: Vec<&str> = self.deps.iter().map(|d| d.name.as_str()).collect();
+                b.push_str(&format!("EXTRA DEPENDENCIES AVAILABLE: {}.\n", names.join(", ")));
+            }
+            b.push_str("DELIVERABLE: a single Rust source file named `<unit-id>.rs` implementing the struct above as `organelle_typed::TypedOrganelle`, with unit tests. It must compile against the declared deps and its tests must pass under `cargo test`.\n");
+        } else {
+            b.push_str("DELIVERABLE: a single Rust source file named `<unit-id>.rs` implementing the struct above as `organelle_core::Organelle`, with unit tests. It must compile against organelle-core and its tests must pass under `cargo test`.\n");
+        }
         if !rules.is_empty() {
             b.push_str("RULES:\n");
             for r in rules {
@@ -91,6 +111,8 @@ pub fn partition(order: &WorkOrder) -> Result<Vec<WorkUnit>> {
             inputs: decl.map(|d| d.inputs.clone()).unwrap_or_default(),
             outputs: decl.map(|d| d.outputs.clone()).unwrap_or_default(),
             constraints: Constraints::default(),
+            typed: order.typed_goals.contains(&goal.n),
+            deps: order.deps.clone(),
         });
     }
     Ok(units)
@@ -195,5 +217,36 @@ TYPES:
         assert!(brief.contains("%global:Text"));
         assert!(brief.contains("at most 10 files"));
         assert!(brief.contains("Be pure."));
+    }
+
+    #[test]
+    fn typed_units_carry_typed_and_deps() {
+        let wo = parse(
+            "T\nDEPS:\norganelle-typed = path:/home/hatch/workspace/organelles/crates/organelle-typed\nTYPED:\n1\n1. Typed goal\n2. Plain goal",
+        )
+        .unwrap();
+        let units = partition(&wo).unwrap();
+        assert!(units[0].typed);
+        assert!(!units[1].typed);
+        assert_eq!(units[0].deps.len(), 1);
+        assert_eq!(units[0].deps[0].name, "organelle-typed");
+        // Deps are order-level: every unit carries them (the assembly
+        // crate needs the union anyway).
+        assert_eq!(units[1].deps.len(), 1);
+        let brief = units[0].brief(&[]);
+        assert!(brief.contains("TYPED UNIT"));
+        assert!(brief.contains("organelle_typed::TypedOrganelle"));
+        assert!(brief.contains("organelle-typed"));
+        assert!(!units[1].brief(&[]).contains("TYPED UNIT"));
+    }
+
+    #[test]
+    fn old_unit_json_still_loads() {
+        // WorkUnit gains `typed`/`deps` with #[serde(default)]: a unit
+        // serialized before the OQ-1 fix still deserializes.
+        let old = r#"{"id":"u1","goal_n":1,"goal_text":"g","struct_name":"S","inputs":[],"outputs":[],"constraints":{"max_files":10,"max_lines":1000}}"#;
+        let u: WorkUnit = serde_json::from_str(old).unwrap();
+        assert!(!u.typed);
+        assert!(u.deps.is_empty());
     }
 }

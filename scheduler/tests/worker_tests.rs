@@ -151,6 +151,8 @@ fn make_assignment(worktree_path: &str) -> Assignment {
         test_cmd: "true".to_string(),
         max_tokens: 32768,
         input_hash: None,
+        typed: false,
+        deps: Vec::new(),
     }
 }
 
@@ -834,7 +836,7 @@ fn scoped_write_matches_golden() {
 fn setup_test_crate_matches_golden() {
     let (_dir, roots) = temp_git_repo();
     let wt = temp_worktree(&roots, "crate");
-    setup_test_crate(&roots, &wt.to_string_lossy(), "count-words").unwrap();
+    setup_test_crate(&roots, &wt.to_string_lossy(), "count-words", &[]).unwrap();
     let cargo = std::fs::read_to_string(wt.join("Cargo.toml")).unwrap();
     assert_eq!(cargo, fixture_text("test_crate_Cargo.toml"));
     let lib_rs = std::fs::read_to_string(wt.join("src/lib.rs")).unwrap();

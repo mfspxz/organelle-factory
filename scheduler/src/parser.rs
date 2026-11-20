@@ -10,6 +10,12 @@
 //! 1: struct=WordCounter; in=%global:Text; out=%global:WordCount
 //! WIRING:                      (optional; goal.output -> goal.input)
 //! 1.0 -> 2.0
+//! DEPS:                        (optional; extra deps for every unit crate
+//!                              and the assembly crate — OQ-1 fix)
+//! organelle-typed = path:/home/hatch/workspace/organelles/crates/organelle-typed
+//! TYPED:                       (optional; goal numbers that are typed
+//!                              organelles — OQ-1 fix)
+//! 1
 //! 1. Count the words           (goals: ^\d+\.\s+)
 //! 2. Render a report
 //! ```
@@ -17,7 +23,14 @@
 //! Section headers are case-insensitive (`rules:`, `TYPES:`, …).
 //! A `TYPES:` line: `N: [struct=Name;] in=%layer:A,%layer:B; out=%layer:C`.
 //! A `WIRING:` line: `<goal>.<out_idx> -> <goal>.<in_idx>`.
+//! A `DEPS:` line: `name = path:/abs/path` or `name = version:1.2[.3]`
+//! (optionally `;features:a,b` on version deps). Path deps are
+//! validated at render time (absolute, under the workspace, a crate).
+//! A `TYPED:` line: one goal number per line; the goal's unit must
+//! implement `organelle_typed::TypedOrganelle` (enforced by the
+//! typedness check in the worker and the assembler).
 
+use crate::typed::{parse_dep_line, DepSpec};
 use crate::{FactoryError, Result};
 use organelle_core::{Layer, TypeRef};
 use std::collections::HashMap;
@@ -57,6 +70,14 @@ pub struct WorkOrder {
     /// Goal number → type declaration. Goals without an entry get empty types.
     pub types: HashMap<u32, TypeDecl>,
     pub wiring: Vec<WireSpec>,
+    /// Extra dependencies for every unit crate and the assembly crate
+    /// (OQ-1 fix: WO-driven dep injection). The 8 defaults are always
+    /// present; these ride alongside them.
+    pub deps: Vec<DepSpec>,
+    /// Goal numbers whose units are TYPED organelles (OQ-1 fix): they
+    /// implement `organelle_typed::TypedOrganelle` and compose via the
+    /// typed dispatcher instead of `Composed`. Sorted, deduplicated.
+    pub typed_goals: Vec<u32>,
 }
 
 /// Parse plain-text work order. Deterministic: same bytes → same [`WorkOrder`].
@@ -67,6 +88,8 @@ pub fn parse(text: &str) -> Result<WorkOrder> {
         Rules,
         Types,
         Wiring,
+        Deps,
+        Typed,
     }
 
     let mut title: Option<String> = None;
@@ -74,6 +97,8 @@ pub fn parse(text: &str) -> Result<WorkOrder> {
     let mut goals: Vec<GoalSpec> = Vec::new();
     let mut types_lines: Vec<String> = Vec::new();
     let mut wiring_lines: Vec<String> = Vec::new();
+    let mut deps_lines: Vec<String> = Vec::new();
+    let mut typed_lines: Vec<String> = Vec::new();
     let mut section = Section::None;
 
     for raw_line in text.lines() {
@@ -92,6 +117,14 @@ pub fn parse(text: &str) -> Result<WorkOrder> {
             }
             "wiring:" => {
                 section = Section::Wiring;
+                continue;
+            }
+            "deps:" => {
+                section = Section::Deps;
+                continue;
+            }
+            "typed:" => {
+                section = Section::Typed;
                 continue;
             }
             _ => {}
@@ -119,6 +152,8 @@ pub fn parse(text: &str) -> Result<WorkOrder> {
             Section::Rules => rules.push(line.to_string()),
             Section::Types => types_lines.push(line.to_string()),
             Section::Wiring => wiring_lines.push(line.to_string()),
+            Section::Deps => deps_lines.push(line.to_string()),
+            Section::Typed => typed_lines.push(line.to_string()),
         }
     }
 
@@ -157,12 +192,55 @@ pub fn parse(text: &str) -> Result<WorkOrder> {
         wiring.push(spec);
     }
 
+    let mut deps: Vec<DepSpec> = Vec::new();
+    for dl in &deps_lines {
+        let dep = parse_dep_line(dl).map_err(FactoryError::Parse)?;
+        if deps.iter().any(|d| d.name == dep.name) {
+            return Err(FactoryError::Parse(format!(
+                "DEPS: duplicate entry for `{}`",
+                dep.name
+            )));
+        }
+        deps.push(dep);
+    }
+
+    let mut typed_goals: Vec<u32> = Vec::new();
+    for tl in &typed_lines {
+        let n: u32 = tl.trim().parse().map_err(|_| {
+            FactoryError::Parse(format!(
+                "TYPED: bad goal number `{tl}` (want one goal number per line)"
+            ))
+        })?;
+        if !goals.iter().any(|g| g.n == n) {
+            return Err(FactoryError::Parse(format!(
+                "TYPED: references unknown goal {n}"
+            )));
+        }
+        if !typed_goals.contains(&n) {
+            typed_goals.push(n);
+        }
+    }
+    typed_goals.sort_unstable();
+
+    // Fail-closed: a typed goal needs the typed crate. Without it the
+    // unit cannot compile — better a parse error here than a confusing
+    // compile failure in the worker.
+    if !typed_goals.is_empty() && !deps.iter().any(|d| d.name == "organelle-typed") {
+        return Err(FactoryError::Parse(
+            "TYPED: typed goals need `organelle-typed` in DEPS: \
+             (e.g. `organelle-typed = path:/home/hatch/workspace/organelles/crates/organelle-typed`)"
+                .into(),
+        ));
+    }
+
     Ok(WorkOrder {
         title: title.unwrap_or_else(|| "untitled".to_string()),
         rules,
         goals,
         types,
         wiring,
+        deps,
+        typed_goals,
     })
 }
 
@@ -409,6 +487,55 @@ WIRING:
         assert!(wo.rules.is_empty());
         assert!(wo.types.is_empty());
         assert!(wo.wiring.is_empty());
+        assert!(wo.deps.is_empty());
+        assert!(wo.typed_goals.is_empty());
+    }
+
+    #[test]
+    fn parses_deps_and_typed_sections() {
+        let wo = parse(
+            "Typed probe\n\
+             DEPS:\n\
+             organelle-typed = path:/home/hatch/workspace/organelles/crates/organelle-typed\n\
+             organelle-host = path:/home/hatch/workspace/organelles/crates/organelle-host\n\
+             TYPED:\n\
+             1\n\
+             1. Implement a typed adapter\n\
+             2. Plain second goal\n",
+        )
+        .unwrap();
+        assert_eq!(wo.deps.len(), 2);
+        assert_eq!(wo.deps[0].name, "organelle-typed");
+        assert_eq!(wo.deps[1].name, "organelle-host");
+        assert_eq!(wo.typed_goals, vec![1]);
+    }
+
+    #[test]
+    fn rejects_bad_deps_and_typed() {
+        // Duplicate dep name.
+        assert!(parse(
+            "T\nDEPS:\nfoo = version:1.0\nfoo = version:2.0\n1. Goal"
+        )
+        .is_err());
+        // Default dep override.
+        assert!(parse("T\nDEPS:\nserde = version:1.0\n1. Goal").is_err());
+        // Malformed dep line.
+        assert!(parse("T\nDEPS:\nnot a dep line\n1. Goal").is_err());
+        // TYPED references an unknown goal.
+        assert!(parse("T\nTYPED:\n9\n1. Goal").is_err());
+        // TYPED line is not a number.
+        assert!(parse("T\nTYPED:\nall\n1. Goal").is_err());
+        // TYPED without the organelle-typed dep is a parse error.
+        assert!(parse("T\nTYPED:\n1\n1. Goal").is_err());
+    }
+
+    #[test]
+    fn typed_goals_sorted_and_deduped() {
+        let wo = parse(
+            "T\nDEPS:\norganelle-typed = path:/home/hatch/workspace/organelles/crates/organelle-typed\nTYPED:\n2\n1\n2\n1. A\n2. B",
+        )
+        .unwrap();
+        assert_eq!(wo.typed_goals, vec![1, 2]);
     }
 
     #[test]

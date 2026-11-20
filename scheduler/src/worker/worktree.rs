@@ -288,6 +288,29 @@ pub fn collect_unit(root: &WorktreeRoot, path: &Path, unit_id: &str) -> Result<V
             artifacts.push(hash_file(&full, &rel)?);
         }
     }
+    // OQ-1 fix: a typed unit's test emits its checked-in manifest JSON
+    // (`manifests/<codon>.v1.json`); the assembler carries those files
+    // through to the assembly. Collect them when present (bounded: the
+    // manifests dir holds one file per typed organelle in the unit).
+    let manifests_dir = wt.join("manifests");
+    if let Ok(rd) = fs::read_dir(&manifests_dir) {
+        let mut names: Vec<String> = rd
+            .flatten()
+            .filter_map(|e| {
+                let name = e.file_name().to_string_lossy().into_owned();
+                if name.ends_with(".v1.json") && e.path().is_file() {
+                    Some(name)
+                } else {
+                    None
+                }
+            })
+            .collect();
+        names.sort();
+        for name in names.into_iter().take(16) {
+            let rel = format!("manifests/{name}");
+            artifacts.push(hash_file(&wt.join(&rel), &rel)?);
+        }
+    }
     artifacts.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(artifacts)
 }

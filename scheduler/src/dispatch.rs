@@ -28,6 +28,7 @@
 
 use crate::partition::WorkUnit;
 use crate::state::{FactoryState, UnitStatus};
+use crate::typed::DepSpec;
 use crate::{io_err, FactoryError, Result};
 use organelle_core::Layer;
 use serde::{Deserialize, Serialize};
@@ -445,6 +446,13 @@ struct AssignmentDoc {
     max_lines: u32,
     /// Provenance: sha256 hex of the raw work-order bytes (from --input-hash).
     input_hash: Option<String>,
+    /// True when this unit is a TYPED organelle (OQ-1 fix): the worker
+    /// builds the typed prompt, injects the deps, and runs the
+    /// typedness check.
+    typed: bool,
+    /// Extra dependencies for the unit's test crate (OQ-1 fix:
+    /// WO-driven dep injection).
+    deps: Vec<DepSpec>,
 }
 
 #[derive(Debug, Serialize)]
@@ -453,9 +461,152 @@ struct TypeRefsDoc {
     outputs: Vec<String>,
 }
 
-/// The Rust skeleton the worker must fill in: a compiling `Organelle` impl
-/// with `todo!()` in `execute`. Layer comes from the first input type.
+/// The Rust skeleton the worker must fill in. Plain units get a
+/// compiling `Organelle` impl with `todo!()` in `execute` (layer from
+/// the first input type); typed units get the `TypedOrganelle`
+/// skeleton following ref-typed-hash (manifest built in code,
+/// `new()`, `handle_typed` with `todo!()`).
 pub fn trait_skeleton(unit: &WorkUnit) -> String {
+    if unit.typed {
+        return typed_trait_skeleton(unit);
+    }
+    composed_trait_skeleton(unit)
+}
+
+/// The typed skeleton (OQ-1 fix): `TypedOrganelle` following
+/// ref-typed-hash line for line — free `manifest_v1()`, a `new()`
+/// constructor (the typed assembler builds units with
+/// `<Struct>::new()`), `handle_typed` with `todo!()`, a
+/// manifest-validation test, and a test that emits the checked-in
+/// manifest JSON (derived from code, so no drift is possible).
+pub fn typed_trait_skeleton(unit: &WorkUnit) -> String {
+    format!(
+        r#"use organelle_host::HostRef;
+use organelle_manifest::{{Authority, Contract, MutationClass, OrganelleManifest, ReceiptPolicy, Transport, Valence, MANIFEST_SCHEMA_VERSION, RECEIPT_ALGORITHM}};
+use organelle_typed::{{ClaimTruth, EnvironmentCapsule, OntologyDeclarations, OrganelleManifestV1, PayloadProvenance, TypedContract, TypedError, TypedOrganelle, TypedOutcome}};
+use serde::{{Deserialize, Serialize}};
+
+/// {struct_name}: {goal}
+///
+/// EXACT TYPE REFERENCE — use these shapes verbatim. Do NOT invent variants.
+/// pub trait TypedOrganelle: Send + Sync {{
+///     type Input: serde::de::DeserializeOwned;
+///     type Output: Serialize;
+///     fn manifest_v1(&self) -> OrganelleManifestV1;
+///     fn handle_typed(&self, capsule: &EnvironmentCapsule, host: &dyn HostRef, op: &str, input: Self::Input) -> Result<TypedOutcome<Self::Output>, TypedError>;
+/// }}
+/// pub struct TypedOutcome<O> {{ pub output: O, pub truth: ClaimTruth, pub provenance: PayloadProvenance }}
+/// ClaimTruth::proven(basis) / ::candidate(basis) / ::disproven(basis) — basis is never empty.
+/// PayloadProvenance::computed_locally(&input_value, "codon@version").
+/// TypedError::validation(msg) / ::not_found(msg) / ::denied(msg) / ::internal(msg).
+/// GO terms must be in the GO-50 lock; domain/client arrays stay EMPTY
+/// (no DO-25/CO-25 locks exist — non-empty bindings are refused).
+
+/// Short codon for this organelle (set from the goal, e.g. "pb").
+pub const CODON: &str = "TODO";
+pub const VERSION: &str = "0.1.0";
+
+/// Typed input. One input type per organelle; per-op fields are
+/// optional here and required per-op in `handle_typed`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct {struct_name}Input {{
+    // TODO: fields from the goal
+}}
+
+/// Typed output. One variant per op; untagged so each serializes as a
+/// plain object matching its typed contract's `output_schema`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum {struct_name}Output {{
+    // TODO: one variant per op
+}}
+
+/// The V1 manifest, built in code: the October base manifest embedded
+/// unchanged, plus GO/DO/CO declarations plus one TypedContract per
+/// base contract op (same set, no extras, no omissions).
+pub fn manifest_v1() -> OrganelleManifestV1 {{
+    // TODO: base manifest (schema "1", name, codon, version, authority,
+    // transports, receipt_policy) + ontology GO terms + typed contracts
+    // with output_schema per op.
+    todo!("build the V1 manifest for {struct_name}")
+}}
+
+pub struct {struct_name};
+
+impl {struct_name} {{
+    pub fn new() -> Self {{
+        Self
+    }}
+}}
+
+impl TypedOrganelle for {struct_name} {{
+    type Input = {struct_name}Input;
+    type Output = {struct_name}Output;
+
+    fn manifest_v1(&self) -> OrganelleManifestV1 {{
+        manifest_v1()
+    }}
+
+    fn handle_typed(
+        &self,
+        _capsule: &EnvironmentCapsule,
+        _host: &dyn HostRef,
+        op: &str,
+        input: Self::Input,
+    ) -> Result<TypedOutcome<Self::Output>, TypedError> {{
+        // TODO: implement goal {n}: {goal}
+        let _ = input;
+        let _ = op;
+        todo!("implement {struct_name}")
+    }}
+}}
+
+#[cfg(test)]
+mod tests {{
+    use super::*;
+    use organelle_typed::{{LockRegistry, TypedDispatcher}};
+
+    #[test]
+    fn manifest_validates_against_locks() {{
+        let locks = LockRegistry::with_go50();
+        assert!(organelle_typed::validate_manifest_v1(&manifest_v1(), &locks).is_ok());
+    }}
+
+    #[test]
+    fn dispatcher_smoke() {{
+        let d = TypedDispatcher::new(
+            organelle_host::Host::new(),
+            LockRegistry::with_go50(),
+        );
+        d.register_typed({struct_name}::new())
+            .expect("typed organelle must register");
+        assert_eq!(d.typed_manifests().len(), 1);
+    }}
+
+    #[test]
+    fn emit_checked_in_manifest() {{
+        // The manifest JSON is DERIVED from code (no drift possible):
+        // this test writes it for the assembler to carry through.
+        // Write-temp-then-rename: the assembly test reads this dir
+        // concurrently, and a rename is atomic where a direct write
+        // could tear mid-read.
+        let dir = std::path::Path::new("manifests");
+        std::fs::create_dir_all(dir).unwrap();
+        let json = serde_json::to_string_pretty(&manifest_v1()).unwrap();
+        let tmp = dir.join(format!(".{{CODON}}.v1.json.tmp"));
+        let dest = dir.join(format!("{{CODON}}.v1.json"));
+        std::fs::write(&tmp, json).unwrap();
+        std::fs::rename(&tmp, &dest).unwrap();
+    }}
+}}
+"#,
+        struct_name = unit.struct_name,
+        goal = unit.goal_text,
+        n = unit.goal_n,
+    )
+}
+
+fn composed_trait_skeleton(unit: &WorkUnit) -> String {
     let layer = unit.inputs.first().map(|t| t.layer).unwrap_or(Layer::Global);
     let in_list = unit
         .inputs
@@ -557,6 +708,8 @@ pub fn write_assignment(
         max_files: unit.constraints.max_files,
         max_lines: unit.constraints.max_lines,
         input_hash: cfg.input_hash.clone(),
+        typed: unit.typed,
+        deps: unit.deps.clone(),
     };
     let data = serde_json::to_string_pretty(&doc).map_err(|e| FactoryError::Json {
         path: dest.display().to_string(),
@@ -867,6 +1020,8 @@ mod tests {
             inputs: vec![organelle_core::TypeRef::global("Text")],
             outputs: vec![organelle_core::TypeRef::global("Text")],
             constraints: Constraints::default(),
+            typed: false,
+            deps: Vec::new(),
         }
     }
 
@@ -982,6 +1137,45 @@ printf '{"unit_id": "%s", "provider": "%s", "valence": "positive", "artifacts": 
         assert!(sk.contains("impl Organelle for TestUnit1"));
         assert!(sk.contains("TypeRef::new(Layer::Global, \"Text\")"));
         assert!(sk.contains("test-unit1"));
+    }
+
+    #[test]
+    fn typed_skeleton_is_typed_organelle() {
+        let mut u = test_unit("u1", 1);
+        u.typed = true;
+        let sk = trait_skeleton(&u);
+        assert!(sk.contains("impl TypedOrganelle for TestUnit1"));
+        assert!(sk.contains("pub fn new() -> Self"));
+        assert!(sk.contains("pub fn manifest_v1() -> OrganelleManifestV1"));
+        assert!(sk.contains("pub const CODON"));
+        assert!(sk.contains("emit_checked_in_manifest"));
+        assert!(!sk.contains("impl Organelle for TestUnit1"));
+    }
+
+    #[test]
+    fn assignment_carries_typed_and_deps() {
+        let dir = tempfile::tempdir().unwrap();
+        let cfg = DispatchConfig::new(dir.path().to_path_buf());
+        let mut u = test_unit("u1", 1);
+        u.typed = true;
+        u.deps = vec![crate::typed::DepSpec {
+            name: "organelle-typed".into(),
+            source: crate::typed::DepSource::Path(
+                "/home/hatch/workspace/organelles/crates/organelle-typed".into(),
+            ),
+        }];
+        let wt = dir.path().join("wt");
+        std::fs::create_dir_all(&wt).unwrap();
+        let dest = wt.join("assignment.json");
+        write_assignment(&cfg, &u, "deepseek", &[], &wt, &dest).unwrap();
+        let v: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&dest).unwrap()).unwrap();
+        assert_eq!(v["typed"], serde_json::json!(true));
+        assert_eq!(v["deps"][0]["name"], serde_json::json!("organelle-typed"));
+        assert!(v["trait_skeleton"]
+            .as_str()
+            .unwrap()
+            .contains("TypedOrganelle"));
     }
 
     #[test]

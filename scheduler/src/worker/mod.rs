@@ -59,6 +59,7 @@ pub mod worktree;
 
 use adapters::http::AdapterError;
 use adapters::Generator;
+use crate::typed::{check_typedness, render_deps, DepSpec};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::io::Read;
@@ -166,6 +167,13 @@ pub struct Assignment {
     pub test_cmd: String,
     pub max_tokens: i64,
     pub input_hash: Option<String>,
+    /// True when this unit is a TYPED organelle (OQ-1 fix): the prompt
+    /// is the typed prompt, the test crate gets the declared deps, and
+    /// the typedness check gates the valence flip.
+    pub typed: bool,
+    /// Extra dependencies for the unit's test crate (OQ-1 fix:
+    /// WO-driven dep injection).
+    pub deps: Vec<DepSpec>,
 }
 
 fn py_type_name(v: &Value) -> &'static str {
@@ -316,6 +324,32 @@ pub fn load_assignment(path: &Path) -> std::result::Result<Assignment, String> {
         .and_then(|v| v.as_str())
         .filter(|s| !s.is_empty())
         .map(|s| s.to_string());
+    // Optional typed fields (OQ-1 fix): absent in assignments written
+    // before the fix — default to a plain Composed unit with no extra
+    // deps. Present-but-malformed is an error, not a silent default.
+    let typed = match obj.get("typed") {
+        None => false,
+        Some(Value::Bool(b)) => *b,
+        Some(other) => {
+            return Err(format!(
+                "assignment field 'typed' must be bool, got {}",
+                py_type_name(other)
+            ))
+        }
+    };
+    let deps = match obj.get("deps") {
+        None => Vec::new(),
+        Some(Value::Array(_)) => serde_json::from_value::<Vec<DepSpec>>(
+            obj.get("deps").unwrap().clone(),
+        )
+        .map_err(|e| format!("assignment field 'deps' is malformed: {e}"))?,
+        Some(other) => {
+            return Err(format!(
+                "assignment field 'deps' must be list, got {}",
+                py_type_name(other)
+            ))
+        }
+    };
     Ok(Assignment {
         unit_id,
         goal,
@@ -328,6 +362,8 @@ pub fn load_assignment(path: &Path) -> std::result::Result<Assignment, String> {
         test_cmd,
         max_tokens,
         input_hash,
+        typed,
+        deps,
     })
 }
 
@@ -371,8 +407,18 @@ pub fn contract_definitions(type_refs: &TypeRefs) -> Result<String> {
 }
 
 /// Bounded prompt: goal + skeleton + hard constraints. Nothing else.
-/// Byte-identical to the Python's `build_prompt`.
+/// Plain units get the Composed prompt (byte-identical to the Python's
+/// `build_prompt`); typed units get the typed prompt (OQ-1 fix).
 pub fn build_prompt(assignment: &Assignment) -> Result<String> {
+    if assignment.typed {
+        build_typed_prompt(assignment)
+    } else {
+        build_composed_prompt(assignment)
+    }
+}
+
+/// The Composed prompt. Byte-identical to the Python's `build_prompt`.
+pub fn build_composed_prompt(assignment: &Assignment) -> Result<String> {
     let inputs = if assignment.type_refs.inputs.is_empty() {
         "(none)".to_string()
     } else {
@@ -421,6 +467,68 @@ pub fn build_prompt(assignment: &Assignment) -> Result<String> {
     s.push_str("- `pub struct TypeRef { pub layer: Layer, pub name: String }`; `TypeRef::new(layer, name)`.\n");
     s.push_str("- `pub enum Layer { Global, Domain }`; `pub enum MutationClass { ReadOnly, Pure, Write }`.\n");
     s.push_str("- `pub enum OrganelleError { MembraneRejected(String), ExecutionFailed(String), OutputInvalid(String), TypeMismatch { expected: String, got: String } }` — use EXACTLY these variants.\n");
+    Ok(s)
+}
+
+/// The typed prompt (OQ-1 fix): the unit implements
+/// `organelle_typed::TypedOrganelle`, following ref-typed-hash. The
+/// skeleton carries the exact trait shape; the hard rules carry the
+/// typed-specific constraints (no `organelle_core::Organelle` impl,
+/// `new()` constructor, manifest emitted by a test).
+pub fn build_typed_prompt(assignment: &Assignment) -> Result<String> {
+    let inputs = if assignment.type_refs.inputs.is_empty() {
+        "(none)".to_string()
+    } else {
+        assignment.type_refs.inputs.join(", ")
+    };
+    let outputs = if assignment.type_refs.outputs.is_empty() {
+        "(none)".to_string()
+    } else {
+        assignment.type_refs.outputs.join(", ")
+    };
+    let contracts = contract_definitions(&assignment.type_refs)?;
+    let mut extra = String::new();
+    if !assignment.deps.is_empty() {
+        let names: Vec<&str> = assignment.deps.iter().map(|d| d.name.as_str()).collect();
+        extra = format!(" PLUS {}", names.join(", "));
+    }
+    let mut s = String::new();
+    s.push_str("You are implementing ONE TYPED organelle in the organelle-typed framework.\n");
+    s.push_str("Implement the TypedOrganelle trait EXACTLY as specified below. Output ONLY ");
+    s.push_str("the complete Rust source code for the file, no prose, no markdown fences.\n");
+    s.push_str(&format!("\nGOAL: {}\n", assignment.goal));
+    s.push_str(&format!(
+        "\nThe struct MUST be named exactly: {}\n",
+        assignment.struct_name
+    ));
+    s.push_str(&format!(
+        "\nDeclared input TypeRefs (membrane must accept exactly these, in order): {inputs}\n"
+    ));
+    s.push_str(&format!(
+        "Declared output TypeRefs (must produce exactly these, in order): {outputs}\n"
+    ));
+    s.push_str("\nTrait skeleton (fill in; keep every signature identical):\n");
+    s.push_str(&format!("{}\n", assignment.trait_skeleton));
+    s.push_str(&contracts);
+    s.push_str("\nHARD RULES:\n");
+    s.push_str("- Implement `organelle_typed::TypedOrganelle` for the struct with the typed Input/Output types from the goal. Do NOT implement `organelle_core::Organelle` for the struct — the typed path registers it via `TypedDispatcher::register_typed`.\n");
+    s.push_str("- The struct MUST provide `pub fn new() -> Self` (the assembler constructs it that way). It may hold its V1 manifest as a field, or build the manifest fresh in `manifest_v1()`.\n");
+    s.push_str("- Declare `pub const CODON: &str` (short codon from the goal) and `pub const VERSION: &str`.\n");
+    s.push_str(&format!("- Dependencies available: organelle-core, organelle-contracts (shared pipeline types: SourceDoc, ParsedDoc, Chunk, Extraction, Entity, Triple, Embedding, Batch + State/Stage/EvidenceAnchor + stable_id), serde, serde_json, thiserror, sha2, hex, rusqlite (bundled SQLite, backup API enabled){extra}. Nothing else.\n"));
+    s.push_str("- GO ontology terms must be in the GO-50 lock; leave the domain and client arrays EMPTY (no DO-25/CO-25 locks exist — non-empty bindings are refused).\n");
+    s.push_str("- Claim truth and payload provenance are SEPARATE fields on every TypedOutcome — never collapse them into one valence.\n");
+    s.push_str("- No network access. No filesystem access except the manifest-emission test below.\n");
+    s.push_str("- Deterministic: no timestamps, no randomness, no environment reads in outputs.\n");
+    s.push_str("- Include a #[cfg(test)] module with unit tests proving the behavior, including: the manifest validates against `LockRegistry::with_go50()`; at least one op round-trips through `TypedDispatcher` with the exact expected output; and a test that serializes `manifest_v1()` to `manifests/<codon>.v1.json` (the assembler carries that file through and validates it).\n");
+    s.push_str("- The code must compile under `cargo test` with no warnings treated as errors.\n");
+    s.push_str("- EVERY struct and enum you define MUST carry #[derive(Debug, Clone, Serialize, Deserialize)] UNLESS a field cannot support one of those derives (see next rule). No other exceptions.\n");
+    s.push_str("- If a field cannot support a derive, DROP that derive for the whole struct — never derive what cannot compile. AtomicU64/Atomic* are not Clone or Serialize: omit Clone and Serialize/Deserialize (keep Debug; implement Clone manually via load+new ONLY if the code actually clones the struct). Trait objects (Box<dyn ...>) and &mut references (including lifetime-qualified &'a mut) are not Clone, Serialize, or Debug: omit all four derives, or implement Debug manually. Channels, JoinHandle, File, RefCell are not Clone or Serialize: omit Clone and Serialize/Deserialize (keep Debug). Error types (std::io::Error, serde_json::Error, rusqlite::Error, Box<dyn Error>, thiserror enums holding them) are not Clone or Serialize: error enums/structs derive Debug only (thiserror's own #[derive(Error)] is separate and fine). Where a single field blocks Serialize but the rest of the struct is serializable, mark that field #[serde(skip)] instead of dropping Serialize (the field type must implement Default for Deserialize; AtomicU64 does). If you use a non-standard derive macro (e.g. thiserror::Error), the factory's derive guard leaves your derive line untouched — you own it: derive ONLY traits the fields support; for an error enum holding io::Error/serde_json::Error/etc. that is Debug + thiserror::Error and nothing else (never add Clone/Serialize to it).\n");
+    s.push_str("- Write exactly ONE #[derive(...)] line per struct or enum — never two derive lines on the same item (duplicate derives are a compile error).\n");
+    s.push_str("\nREAL organelle_typed API (use EXACTLY this; do not invent methods):\n");
+    s.push_str("- `pub trait TypedOrganelle: Send + Sync { type Input: DeserializeOwned; type Output: Serialize; fn manifest_v1(&self) -> OrganelleManifestV1; fn handle_typed(&self, capsule: &EnvironmentCapsule, host: &dyn HostRef, op: &str, input: Self::Input) -> Result<TypedOutcome<Self::Output>, TypedError>; }`\n");
+    s.push_str("- `pub struct TypedOutcome<O> { pub output: O, pub truth: ClaimTruth, pub provenance: PayloadProvenance }`\n");
+    s.push_str("- `ClaimTruth::proven(basis)` / `::candidate(basis)` / `::disproven(basis)`; `PayloadProvenance::computed_locally(&input_value, \"codon@version\")`; `TypedError::validation(msg)` / `::not_found(msg)` / `::denied(msg)` / `::internal(msg)`.\n");
+    s.push_str("- `TypedDispatcher::new(organelle_host::Host::new(), LockRegistry::with_go50())`, `dispatcher.register_typed(MyStruct::new())`, `organelle_typed::validate_manifest_v1(&manifest, &locks)`.\n");
     Ok(s)
 }
 
@@ -874,10 +982,16 @@ pub fn scoped_write(
 /// (if any) has repo-relative dep paths that break under worktrees. We
 /// write a minimal crate: absolute organelle-core path, lib.rs declaring
 /// the generated module. All writes scope-checked to the worktree.
+///
+/// `deps` (OQ-1 fix) are the work-order-declared extra dependencies,
+/// rendered after the 8 defaults. Path deps are validated at render
+/// time (absolute, under the workspace, a crate); a bad dep fails
+/// crate setup with the reason named.
 pub fn setup_test_crate(
     roots: &WorktreeRoot,
     worktree_root: &str,
     unit_id: &str,
+    deps: &[DepSpec],
 ) -> Result<()> {
     let root = worktree::scoped(roots, Path::new(worktree_root))?;
     // Sanitize unit_id to a valid Rust module name (hyphens -> underscores).
@@ -897,6 +1011,7 @@ pub fn setup_test_crate(
         )));
     }
     let core_path = "/home/hatch/workspace/organelle/core";
+    let extra_deps = render_deps(deps).map_err(WorkerError::other)?;
     let cargo = format!(
         "[package]\n\
          name = \"{unit_id}-unit\"\n\
@@ -912,6 +1027,7 @@ pub fn setup_test_crate(
          sha2 = \"0.10\"\n\
          hex = \"0.4\"\n\
          rusqlite = {{ version = \"0.38\", features = [\"bundled\", \"backup\"] }}\n\
+         {extra_deps}\
          \n\
          [lib]\n\
          path = \"src/lib.rs\"\n"
@@ -1140,6 +1256,53 @@ fn set_first_tail(receipt: &mut Map<String, Value>, lines: Vec<String>) {
     );
 }
 
+/// Typedness verification (OQ-1 fix, part 3): read the unit's current
+/// source from the worktree and assert it references `organelle_typed`
+/// and implements `TypedOrganelle`. Records the outcome in the receipt
+/// (`typedness`: "ok" or "failed: <msg>") and, on failure, appends the
+/// error to the tail (so the repair prompt sees it). Idempotent: a
+/// repeated failure appends the error only once. Fail-closed: an
+/// unreadable source is a failure, never a pass.
+fn verify_unit_typedness(
+    roots: &WorktreeRoot,
+    assignment: &Assignment,
+    receipt: &mut Map<String, Value>,
+    tail: &mut Vec<String>,
+) -> bool {
+    let read: std::result::Result<String, String> = (|| {
+        let root = worktree::scoped(roots, Path::new(&assignment.worktree))
+            .map_err(|e| e.0)?;
+        let src = root.join("src").join(format!("{}.rs", assignment.unit_id));
+        std::fs::read_to_string(&src).map_err(|e| e.to_string())
+    })();
+    let outcome: std::result::Result<(), String> = match read {
+        Ok(source) => check_typedness(&source),
+        Err(e) => Err(format!(
+            "typedness check failed: cannot read unit source: {e}"
+        )),
+    };
+    match outcome {
+        Ok(()) => {
+            receipt.insert(
+                "typedness".to_string(),
+                Value::String("ok".to_string()),
+            );
+            true
+        }
+        Err(msg) => {
+            receipt.insert(
+                "typedness".to_string(),
+                Value::String(format!("failed: {msg}")),
+            );
+            if !tail.iter().any(|l| l.contains("typedness check failed")) {
+                tail.push(msg);
+                set_tail(receipt, tail.clone());
+            }
+            false
+        }
+    }
+}
+
 /// Run one assignment with the real provider adapters.
 pub fn run_assignment(assignment: &Assignment) -> Value {
     match WorktreeRoot::detect() {
@@ -1251,8 +1414,9 @@ pub fn run_assignment_with(
     );
 
     // 2b. Make the worktree a coherent test crate (absolute dep paths,
-    // lib.rs declaring the generated module).
-    if let Err(e) = setup_test_crate(roots, &assignment.worktree, &unit_id) {
+    // lib.rs declaring the generated module; declared extra deps ride
+    // alongside the 8 defaults — OQ-1 fix).
+    if let Err(e) = setup_test_crate(roots, &assignment.worktree, &unit_id, &assignment.deps) {
         set_tail(
             &mut receipt,
             vec![truncate_chars(
@@ -1294,6 +1458,14 @@ pub fn run_assignment_with(
     // `test_tail`.
     set_first_tail(&mut receipt, tail.clone());
     let mut test_pass = exit_code == 0 && !timed_out;
+    // 3a. Typedness check (OQ-1 fix): a typed unit's code must reference
+    // organelle_typed and implement TypedOrganelle. A green test run on
+    // a plain stub is NOT a pass — it feeds the repair loop like any
+    // other failure (the error lands in the tail the repair prompt sees).
+    if assignment.typed {
+        let typed_ok = verify_unit_typedness(roots, assignment, &mut receipt, &mut tail);
+        test_pass = test_pass && typed_ok;
+    }
     receipt.insert("test_pass".to_string(), Value::Bool(test_pass));
 
     // 3b. Bounded repair: ONE attempt, same provider, compiler/test errors
@@ -1373,6 +1545,15 @@ pub fn run_assignment_with(
         }
     }
 
+    // 3c. Re-verify typedness after any repair: the repair rewrote the
+    // code, so the first check's verdict is stale. (Idempotent when no
+    // repair ran — same source, same verdict, no duplicate tail line.)
+    if assignment.typed {
+        let typed_ok = verify_unit_typedness(roots, assignment, &mut receipt, &mut tail);
+        test_pass = test_pass && typed_ok;
+        receipt.insert("test_pass".to_string(), Value::Bool(test_pass));
+    }
+
     // 4. Collect artifacts — ONLY the files the worker wrote for this
     // unit (H2, 2026-11-19). The full-worktree walk listed the entire
     // factory checkout (101 files) as "artifacts" of a 1-file unit.
@@ -1417,4 +1598,211 @@ pub fn receipt_json(receipt: &Value) -> String {
     let mut s = serde_json::to_string_pretty(receipt).unwrap_or_else(|_| "{}".to_string());
     s.push('\n');
     s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::typed::DepSource;
+
+    const TYPED_CODE: &str = r#"
+use organelle_typed::{TypedOrganelle, TypedOutcome, TypedError, OrganelleManifestV1, EnvironmentCapsule};
+use organelle_host::HostRef;
+pub struct ProbeAdapter;
+impl ProbeAdapter { pub fn new() -> Self { Self } }
+impl TypedOrganelle for ProbeAdapter {
+    type Input = ProbeInput;
+    type Output = ProbeOutput;
+    fn manifest_v1(&self) -> OrganelleManifestV1 { manifest_v1() }
+    fn handle_typed(&self, _c: &EnvironmentCapsule, _h: &dyn HostRef, _op: &str, _i: ProbeInput) -> Result<TypedOutcome<ProbeOutput>, TypedError> { todo!() }
+}
+"#;
+
+    const STUB_CODE: &str = r#"
+use organelle_core::{Layer, MutationClass, Organelle, OrganelleError, TypeRef, TypedValue};
+pub struct ProbeAdapter;
+impl Organelle for ProbeAdapter {
+    fn name(&self) -> &str { "probe" }
+    fn layer(&self) -> Layer { Layer::Global }
+    fn mutation_class(&self) -> MutationClass { MutationClass::ReadOnly }
+    fn inputs(&self) -> Vec<TypeRef> { vec![] }
+    fn outputs(&self) -> Vec<TypeRef> { vec![] }
+    fn execute(&self, _i: &[TypedValue]) -> Result<Vec<TypedValue>, OrganelleError> { Ok(vec![]) }
+}
+"#;
+
+    struct MockGenerator {
+        code: String,
+    }
+
+    impl Generator for MockGenerator {
+        fn generate(
+            &self,
+            _prompt: &str,
+            _max_tokens: i64,
+            _timeout_secs: u64,
+        ) -> std::result::Result<String, AdapterError> {
+            Ok(self.code.clone())
+        }
+    }
+
+    fn typed_assignment(worktree: &Path, typed: bool) -> Assignment {
+        Assignment {
+            unit_id: "u1".to_string(),
+            goal: "Typed probe adapter".to_string(),
+            struct_name: "ProbeAdapter".to_string(),
+            trait_skeleton: "skeleton".to_string(),
+            type_refs: TypeRefs {
+                inputs: vec!["%global:Text".to_string()],
+                outputs: vec!["%global:Text".to_string()],
+            },
+            worktree: worktree.display().to_string(),
+            provider: "mock".to_string(),
+            timeout_secs: 1200,
+            // No real cargo: the tests prove the typedness gate, not
+            // compilation (compilation is proven by the assembly test
+            // and the live probe). `true` exits 0 — a green test run.
+            test_cmd: "true".to_string(),
+            max_tokens: 1000,
+            input_hash: None,
+            typed,
+            deps: vec![DepSpec {
+                name: "organelle-typed".to_string(),
+                source: DepSource::Path(
+                    "/home/hatch/workspace/organelles/crates/organelle-typed".to_string(),
+                ),
+            }],
+        }
+    }
+
+    fn run_with_mock(assignment: &Assignment, roots: &WorktreeRoot, code: &str) -> Value {
+        let code = code.to_string();
+        run_assignment_with(assignment, roots, &|_| {
+            Ok(Box::new(MockGenerator { code: code.clone() }) as Box<dyn Generator>)
+        })
+    }
+
+    /// The OQ-1 green-stub hole, closed at the worker: a typed unit
+    /// whose code is a plain stub FAILS (Negative, test_pass=false,
+    /// typedness error named) even though its test command exits 0.
+    #[test]
+    fn typed_stub_fails_despite_green_tests() {
+        let dir = tempfile::tempdir().unwrap();
+        let roots = WorktreeRoot::for_repo(dir.path());
+        let wt = dir.path().join("worktrees/u1");
+        std::fs::create_dir_all(&wt).unwrap();
+        let assignment = typed_assignment(&wt, true);
+
+        let receipt = run_with_mock(&assignment, &roots, STUB_CODE);
+        assert_eq!(receipt["valence"], Value::String("Negative".to_string()));
+        assert_eq!(receipt["test_pass"], Value::Bool(false));
+        let typedness = receipt["typedness"].as_str().unwrap_or("");
+        assert!(typedness.contains("typedness check failed"), "{typedness}");
+        // The repair loop ran (the failure is repairable) and the stub
+        // came back a stub.
+        assert_eq!(receipt["repair_attempts"], Value::Number(1.into()));
+    }
+
+    /// A typed unit with real typed references passes the gate.
+    #[test]
+    fn typed_unit_with_references_passes() {
+        let dir = tempfile::tempdir().unwrap();
+        let roots = WorktreeRoot::for_repo(dir.path());
+        let wt = dir.path().join("worktrees/u1");
+        std::fs::create_dir_all(&wt).unwrap();
+        let assignment = typed_assignment(&wt, true);
+
+        let receipt = run_with_mock(&assignment, &roots, TYPED_CODE);
+        assert_eq!(receipt["valence"], Value::String("Positive".to_string()));
+        assert_eq!(receipt["test_pass"], Value::Bool(true));
+        assert_eq!(receipt["typedness"], Value::String("ok".to_string()));
+        // The test crate got the declared dep.
+        let cargo = std::fs::read_to_string(wt.join("Cargo.toml")).unwrap();
+        assert!(cargo.contains("organelle-typed"));
+    }
+
+    /// An untyped unit is unaffected by the typedness gate (no
+    /// `typedness` field, plain stub passes).
+    #[test]
+    fn untyped_unit_unaffected() {
+        let dir = tempfile::tempdir().unwrap();
+        let roots = WorktreeRoot::for_repo(dir.path());
+        let wt = dir.path().join("worktrees/u1");
+        std::fs::create_dir_all(&wt).unwrap();
+        let assignment = typed_assignment(&wt, false);
+
+        let receipt = run_with_mock(&assignment, &roots, STUB_CODE);
+        assert_eq!(receipt["valence"], Value::String("Positive".to_string()));
+        assert_eq!(receipt["test_pass"], Value::Bool(true));
+        assert!(receipt.get("typedness").is_none());
+    }
+
+    #[test]
+    fn typed_prompt_names_typed_trait_and_deps() {
+        let wt = PathBuf::from("/x/worktrees/u1");
+        let assignment = typed_assignment(&wt, true);
+        let prompt = build_prompt(&assignment).unwrap();
+        assert!(prompt.contains("TYPED organelle"));
+        assert!(prompt.contains("organelle_typed::TypedOrganelle"));
+        assert!(prompt.contains("organelle-typed"));
+        assert!(prompt.contains("pub fn new() -> Self"));
+        assert!(prompt.contains("manifests/<codon>.v1.json"));
+        assert!(!prompt.contains("MUST be a unit struct"));
+
+        let plain = typed_assignment(&wt, false);
+        let prompt = build_prompt(&plain).unwrap();
+        assert!(prompt.contains("organelle_core::Organelle"));
+        assert!(!prompt.contains("TYPED organelle"));
+    }
+
+    #[test]
+    fn load_assignment_parses_typed_fields_with_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        // Old assignment JSON (no typed/deps) → defaults.
+        let old = dir.path().join("old.json");
+        std::fs::write(
+            &old,
+            r#"{"unit_id":"u1","goal":"g","struct_name":"S","trait_skeleton":"t","type_refs":{"inputs":[],"outputs":[]},"worktree":"/x","provider":"deepseek","timeout_secs":60,"test_cmd":"cargo test"}"#,
+        )
+        .unwrap();
+        let a = load_assignment(&old).unwrap();
+        assert!(!a.typed);
+        assert!(a.deps.is_empty());
+        // New assignment JSON with typed/deps.
+        let new = dir.path().join("new.json");
+        std::fs::write(
+            &new,
+            r#"{"unit_id":"u1","goal":"g","struct_name":"S","trait_skeleton":"t","type_refs":{"inputs":[],"outputs":[]},"worktree":"/x","provider":"deepseek","timeout_secs":60,"test_cmd":"cargo test","typed":true,"deps":[{"name":"organelle-typed","source":{"path":"/home/hatch/workspace/organelles/crates/organelle-typed"}}]}"#,
+        )
+        .unwrap();
+        let a = load_assignment(&new).unwrap();
+        assert!(a.typed);
+        assert_eq!(a.deps.len(), 1);
+        assert_eq!(a.deps[0].name, "organelle-typed");
+    }
+
+    #[test]
+    fn setup_test_crate_renders_deps_and_rejects_bad_ones() {
+        let dir = tempfile::tempdir().unwrap();
+        let roots = WorktreeRoot::for_repo(dir.path());
+        let wt = dir.path().join("worktrees/u1");
+        std::fs::create_dir_all(&wt).unwrap();
+        let wt_s = wt.display().to_string();
+        let good = vec![DepSpec {
+            name: "organelle-typed".to_string(),
+            source: DepSource::Path(
+                "/home/hatch/workspace/organelles/crates/organelle-typed".to_string(),
+            ),
+        }];
+        setup_test_crate(&roots, &wt_s, "u1", &good).unwrap();
+        let cargo = std::fs::read_to_string(wt.join("Cargo.toml")).unwrap();
+        assert!(cargo.contains("organelle-typed = { path = "));
+        assert!(cargo.contains("organelle-core = { path = "));
+
+        let bad = vec![DepSpec {
+            name: "evil".to_string(),
+            source: DepSource::Path("/etc".to_string()),
+        }];
+        assert!(setup_test_crate(&roots, &wt_s, "u1", &bad).is_err());
+    }
 }

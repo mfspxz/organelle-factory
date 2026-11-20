@@ -540,6 +540,7 @@ dependencies = [
  "organelle-core",
  "organelle-host",
  "organelle-manifest",
+ "organelle-typed",
  "serde",
  "serde_json",
  "sha2",
@@ -569,6 +570,16 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "organelle-typed"
+version = "1.0.0"
+dependencies = [
+ "organelle-host",
+ "organelle-manifest",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
