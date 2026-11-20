@@ -66,8 +66,10 @@ pub enum DepSource {
 
 fn valid_crate_name(s: &str) -> bool {
     let mut chars = s.chars();
+    // Cargo rule: a crate name must start with an ASCII letter
+    // (a digit start like `9bad` is not a valid package name).
     match chars.next() {
-        Some(c) if c.is_ascii_alphanumeric() => {}
+        Some(c) if c.is_ascii_alphabetic() => {}
         _ => return false,
     }
     chars.all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
