@@ -59,7 +59,10 @@ impl AssembleConfig {
     }
 }
 
-/// sha256 of one unit's receipt file bytes — provenance per unit.
+/// sha256 of one unit's receipt canonical payload (LCJ-1) — provenance per unit.
+/// M1 (D5 fix): the old value hashed raw file bytes and changed on
+/// re-serialization; the new value is stable across whitespace. Old and
+/// new values are NOT comparable.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct UnitHash {
     pub unit_id: String,
@@ -182,11 +185,11 @@ pub fn assemble(
         let mut h = Sha256::new();
         h.update(&bytes);
         artifact_hashes.push(format!("{:x}", h.finalize()));
-        let mut rh = Sha256::new();
-        rh.update(&receipt_bytes);
+        let receipt_hash = crate::receipt_hash::canonical_receipt_hash(&receipt_bytes)
+            .map_err(|m| FactoryError::Assembly(format!("unit {}: {}", unit.id, m)))?;
         unit_hashes.push(UnitHash {
             unit_id: unit.id.clone(),
-            receipt_hash: format!("{:x}", rh.finalize()),
+            receipt_hash,
         });
         std::fs::write(&dest, &bytes).map_err(|e| io_err(dest.display().to_string(), e))?;
         let mut eff = (*unit).clone();

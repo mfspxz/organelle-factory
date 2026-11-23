@@ -17,6 +17,8 @@ pub mod dispatch;
 pub mod organelle;
 pub mod parser;
 pub mod partition;
+/// M1: canonical receipt hashing (LCJ-1 over the receipt payload).
+pub mod receipt_hash;
 pub mod state;
 /// Typed-organelle support (OQ-1 fix): work-order dep injection,
 /// the typedness assertion, codon extraction, manifest discovery.

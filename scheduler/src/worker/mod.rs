@@ -39,6 +39,10 @@
 //!   still mandates the full derive "No exceptions"; the Rust scheduler is
 //!   the live path (zero Python invoked since 24386eb), so the live behavior
 //!   is fixed and the Python text is stale until someone ports the carve-out.
+//!   `rusqlite::Connection` joined the carve-out 2026-11-20 (lost-tech wave 4
+//!   J5-u1 failed 3x across two providers: the guard upgraded the store's
+//!   derive to the full set because `Connection` was not a marker — the
+//!   same FB6-U1 failure mode, one more type).
 //!   A partial existing derive is MERGED in place (never a second derive
 //!   line — that is E0119, fb-durable FB2-U4 + FB4-U2), and a derive
 //!   carrying a non-standard macro (thiserror::Error) is left untouched.
@@ -457,7 +461,7 @@ pub fn build_composed_prompt(assignment: &Assignment) -> Result<String> {
     s.push_str("- Include a #[cfg(test)] module with unit tests proving the behavior.\n");
     s.push_str("- The code must compile under `cargo test` with no warnings treated as errors.\n");
     s.push_str("- EVERY struct and enum you define MUST carry #[derive(Debug, Clone, Serialize, Deserialize)] UNLESS a field cannot support one of those derives (see next rule). No other exceptions.\n");
-    s.push_str("- If a field cannot support a derive, DROP that derive for the whole struct — never derive what cannot compile. AtomicU64/Atomic* are not Clone or Serialize: omit Clone and Serialize/Deserialize (keep Debug; implement Clone manually via load+new ONLY if the code actually clones the struct). Trait objects (Box<dyn ...>) and &mut references (including lifetime-qualified &'a mut) are not Clone, Serialize, or Debug: omit all four derives, or implement Debug manually. Channels, JoinHandle, File, RefCell are not Clone or Serialize: omit Clone and Serialize/Deserialize (keep Debug). Error types (std::io::Error, serde_json::Error, rusqlite::Error, Box<dyn Error>, thiserror enums holding them) are not Clone or Serialize: error enums/structs derive Debug only (thiserror's own #[derive(Error)] is separate and fine). Where a single field blocks Serialize but the rest of the struct is serializable, mark that field #[serde(skip)] instead of dropping Serialize (the field type must implement Default for Deserialize; AtomicU64 does). If you use a non-standard derive macro (e.g. thiserror::Error), the factory's derive guard leaves your derive line untouched — you own it: derive ONLY traits the fields support; for an error enum holding io::Error/serde_json::Error/etc. that is Debug + thiserror::Error and nothing else (never add Clone/Serialize to it).\n");
+    s.push_str("- If a field cannot support a derive, DROP that derive for the whole struct — never derive what cannot compile. AtomicU64/Atomic* are not Clone or Serialize: omit Clone and Serialize/Deserialize (keep Debug; implement Clone manually via load+new ONLY if the code actually clones the struct). Trait objects (Box<dyn ...>) and &mut references (including lifetime-qualified &'a mut) are not Clone, Serialize, or Debug: omit all four derives, or implement Debug manually. Channels, JoinHandle, File, RefCell, rusqlite::Connection are not Clone or Serialize: omit Clone and Serialize/Deserialize (keep Debug). Error types (std::io::Error, serde_json::Error, rusqlite::Error, Box<dyn Error>, thiserror enums holding them) are not Clone or Serialize: error enums/structs derive Debug only (thiserror's own #[derive(Error)] is separate and fine). Where a single field blocks Serialize but the rest of the struct is serializable, mark that field #[serde(skip)] instead of dropping Serialize (the field type must implement Default for Deserialize; AtomicU64 does). If you use a non-standard derive macro (e.g. thiserror::Error), the factory's derive guard leaves your derive line untouched — you own it: derive ONLY traits the fields support; for an error enum holding io::Error/serde_json::Error/etc. that is Debug + thiserror::Error and nothing else (never add Clone/Serialize to it).\n");
     s.push_str("- Write exactly ONE #[derive(...)] line per struct or enum — never two derive lines on the same item (duplicate derives are a compile error).\n");
     s.push_str("- The organelle struct named in the assignment MUST be a unit struct (no fields) that implements Organelle directly. Data it needs lives in separate plain structs with different names. Never name a data struct after the organelle, and never create a second `<Name>Organelle` struct — the assembler constructs the named struct with `Box::new(<Name>)`, which only works for a unit struct.\n");
     s.push_str("\nREAL organelle_core API (use EXACTLY this; do not invent methods):\n");
@@ -522,7 +526,7 @@ pub fn build_typed_prompt(assignment: &Assignment) -> Result<String> {
     s.push_str("- Include a #[cfg(test)] module with unit tests proving the behavior, including: the manifest validates against `LockRegistry::with_go50()`; at least one op round-trips through `TypedDispatcher` with the exact expected output; and a test that serializes `manifest_v1()` to `manifests/<codon>.v1.json` (the assembler carries that file through and validates it).\n");
     s.push_str("- The code must compile under `cargo test` with no warnings treated as errors.\n");
     s.push_str("- EVERY struct and enum you define MUST carry #[derive(Debug, Clone, Serialize, Deserialize)] UNLESS a field cannot support one of those derives (see next rule). No other exceptions.\n");
-    s.push_str("- If a field cannot support a derive, DROP that derive for the whole struct — never derive what cannot compile. AtomicU64/Atomic* are not Clone or Serialize: omit Clone and Serialize/Deserialize (keep Debug; implement Clone manually via load+new ONLY if the code actually clones the struct). Trait objects (Box<dyn ...>) and &mut references (including lifetime-qualified &'a mut) are not Clone, Serialize, or Debug: omit all four derives, or implement Debug manually. Channels, JoinHandle, File, RefCell are not Clone or Serialize: omit Clone and Serialize/Deserialize (keep Debug). Error types (std::io::Error, serde_json::Error, rusqlite::Error, Box<dyn Error>, thiserror enums holding them) are not Clone or Serialize: error enums/structs derive Debug only (thiserror's own #[derive(Error)] is separate and fine). Where a single field blocks Serialize but the rest of the struct is serializable, mark that field #[serde(skip)] instead of dropping Serialize (the field type must implement Default for Deserialize; AtomicU64 does). If you use a non-standard derive macro (e.g. thiserror::Error), the factory's derive guard leaves your derive line untouched — you own it: derive ONLY traits the fields support; for an error enum holding io::Error/serde_json::Error/etc. that is Debug + thiserror::Error and nothing else (never add Clone/Serialize to it).\n");
+    s.push_str("- If a field cannot support a derive, DROP that derive for the whole struct — never derive what cannot compile. AtomicU64/Atomic* are not Clone or Serialize: omit Clone and Serialize/Deserialize (keep Debug; implement Clone manually via load+new ONLY if the code actually clones the struct). Trait objects (Box<dyn ...>) and &mut references (including lifetime-qualified &'a mut) are not Clone, Serialize, or Debug: omit all four derives, or implement Debug manually. Channels, JoinHandle, File, RefCell, rusqlite::Connection are not Clone or Serialize: omit Clone and Serialize/Deserialize (keep Debug). Error types (std::io::Error, serde_json::Error, rusqlite::Error, Box<dyn Error>, thiserror enums holding them) are not Clone or Serialize: error enums/structs derive Debug only (thiserror's own #[derive(Error)] is separate and fine). Where a single field blocks Serialize but the rest of the struct is serializable, mark that field #[serde(skip)] instead of dropping Serialize (the field type must implement Default for Deserialize; AtomicU64 does). If you use a non-standard derive macro (e.g. thiserror::Error), the factory's derive guard leaves your derive line untouched — you own it: derive ONLY traits the fields support; for an error enum holding io::Error/serde_json::Error/etc. that is Debug + thiserror::Error and nothing else (never add Clone/Serialize to it).\n");
     s.push_str("- Write exactly ONE #[derive(...)] line per struct or enum — never two derive lines on the same item (duplicate derives are a compile error).\n");
     s.push_str("\nREAL organelle_typed API (use EXACTLY this; do not invent methods):\n");
     s.push_str("- `pub trait TypedOrganelle: Send + Sync { type Input: DeserializeOwned; type Output: Serialize; fn manifest_v1(&self) -> OrganelleManifestV1; fn handle_typed(&self, capsule: &EnvironmentCapsule, host: &dyn HostRef, op: &str, input: Self::Input) -> Result<TypedOutcome<Self::Output>, TypedError>; }`\n");
@@ -607,12 +611,18 @@ fn has_mut_ref(body: &str) -> bool {
 /// `Atomic*` is neither Clone nor Serialize; trait objects (`dyn`) are
 /// neither Clone, Serialize, nor Debug (no Debug bound); `&mut`,
 /// including lifetime-qualified `&'a mut`, channels, `JoinHandle`, `File`,
-/// `Child`, `RefCell`/`Cell` are not Clone or Serialize; error types
+/// `Child`, `RefCell`/`Cell`, `rusqlite::Connection` are not Clone or
+/// Serialize; error types
 /// (`std::io::Error`, `serde_json::Error`, `rusqlite::Error`,
 /// `anyhow::Error`, any type literally named `Error`)
 /// are not Clone or Serialize. `dyn` additionally breaks Debug, so a body
 /// containing it gets NO derive at all; other markers downgrade to
-/// `#[derive(Debug)]`.
+/// `#[derive(Debug)]`. (`Connection` is matched as a bare token: the
+/// import is `use rusqlite::{params, Connection};`, so the body holds just
+/// `Connection`. A local type literally named `Connection` that IS
+/// Clone+Serialize would also downgrade — the safe direction, per the
+/// downgrade-more-never-less doctrine. 2026-11-20, lost-tech wave 4
+/// J5-u1 failed 3x across two providers on exactly this gap.)
 fn derive_markers(body: &str) -> (bool, bool) {
     let has_token = |tok: &str| {
         body.split(|c: char| !c.is_alphanumeric() && c != '_')
@@ -629,7 +639,7 @@ fn derive_markers(body: &str) -> (bool, bool) {
         || body.contains("anyhow::Error");
     let has_other = has_atomic
         || has_error
-        || ["Receiver", "JoinHandle", "MutexGuard", "RwLockReadGuard", "RwLockWriteGuard", "RefCell", "Cell", "File", "Child"]
+        || ["Receiver", "JoinHandle", "MutexGuard", "RwLockReadGuard", "RwLockWriteGuard", "RefCell", "Cell", "File", "Child", "Connection"]
         .iter()
         .any(|t| has_token(t))
         || body.contains("mpsc::")
@@ -1818,5 +1828,33 @@ impl Organelle for ProbeAdapter {
             source: DepSource::Path("/etc".to_string()),
         }];
         assert!(setup_test_crate(&roots, &wt_s, "u1", &bad).is_err());
+    }
+
+    /// rusqlite::Connection is not Clone or Serialize (2026-11-20,
+    /// lost-tech wave 4 J5-u1 failed 3x across two providers: the
+    /// guard upgraded the store's derive to the full set because
+    /// `Connection` was not a marker — the FB6-U1 failure mode, one
+    /// more type). A Connection holder keeps Debug only, whether the
+    /// provider wrote the full derive or none at all.
+    #[test]
+    fn connection_holder_downgrades_to_debug_only() {
+        let full = "use rusqlite::Connection;\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct PainHuntStore {\n    conn: Connection,\n}\n";
+        let out = ensure_derives(full);
+        assert!(out.contains("#[derive(Debug)]"), "{out}");
+        assert!(
+            !out.contains("#[derive(Debug, Clone, Serialize, Deserialize)]"),
+            "{out}"
+        );
+        let bare = "use rusqlite::Connection;\npub struct Store {\n    conn: Connection,\n}\n";
+        let out2 = ensure_derives(bare);
+        assert!(out2.contains("#[derive(Debug)]"), "{out2}");
+        assert!(!out2.contains("Clone, Serialize, Deserialize"), "{out2}");
+        // A marker-free struct still gets the full derive (no regression).
+        let plain = "#[derive(Debug)]\npub struct Observation {\n    pub id: i64,\n}\n";
+        let out3 = ensure_derives(plain);
+        assert!(
+            out3.contains("#[derive(Debug, Clone, Serialize, Deserialize)]"),
+            "{out3}"
+        );
     }
 }

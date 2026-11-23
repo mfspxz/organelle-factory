@@ -1,0 +1,144 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.85s
+     Running unittests src/lib.rs (target/debug/deps/organelle_factory-c8391fad8080d692)
+
+running 47 tests
+test assemble::tests::lib_rs_honors_wiring_section ... ok
+test assemble::tests::lib_rs_wires_sequentially_when_types_match ... ok
+test assemble::tests::lib_rs_skips_incompatible_wires_with_comment ... ok
+test assemble::tests::resolve_composed_struct_prefers_organelle_impl ... ok
+test dispatch::tests::assignment_carries_input_hash ... ok
+test assemble::tests::parse_test_counts_sums_targets ... ok
+test dispatch::tests::create_worktree_is_idempotent ... ok
+test dispatch::tests::dispatch_fails_cleanly_without_worker_layer ... ok
+test dispatch::tests::ensure_under_refuses_escape ... ok
+test dispatch::tests::provider_rotation_is_round_robin ... ok
+test dispatch::tests::resolve_artifact_worktree_relative ... ok
+test dispatch::tests::skeleton_contains_struct_and_types ... ok
+test dispatch::tests::dispatch_marks_failed_on_bad_receipt ... ok
+test parser::tests::deterministic_twice ... ok
+test parser::tests::goals_sorted_by_number ... ok
+test parser::tests::minimal_order_parses ... ok
+test parser::tests::parses_title_goals_rules ... ok
+test parser::tests::parses_types_block ... ok
+test parser::tests::parses_wiring_block ... ok
+test parser::tests::rejects_bad_struct_name ... ok
+test parser::tests::rejects_bad_typeref ... ok
+test parser::tests::rejects_duplicate_goals ... ok
+test parser::tests::rejects_no_goals ... ok
+test parser::tests::rejects_types_for_unknown_goal ... ok
+test parser::tests::rejects_wiring_for_unknown_goal ... ok
+test parser::tests::wiring_line_is_not_a_goal ... ok
+test partition::tests::brief_is_bounded_envelope ... ok
+test partition::tests::derive_struct_name_cases ... ok
+test partition::tests::determinism_same_input_same_units ... ok
+test partition::tests::one_unit_per_goal ... ok
+test partition::tests::struct_name_from_types_or_derived ... ok
+test partition::tests::types_attached ... ok
+test state::tests::fifo_order_skips_non_pending ... ok
+test state::tests::open_creates_pending_queue ... ok
+test state::tests::open_refuses_different_unit_set ... ok
+test state::tests::open_resumes_existing ... ok
+test state::tests::transition_unknown_unit_errors ... ok
+test state::tests::transitions_persist_atomically ... ok
+test worker::adapters::nvidia::tests::defaults_are_the_clean_content_pool ... ok
+test worker::adapters::nvidia::tests::estimate_is_chars_over_four ... ok
+test worker::adapters::nvidia::tests::tier_dense_by_output_budget ... ok
+test worker::adapters::nvidia::tests::tier_dense_by_prompt_size ... ok
+test worker::adapters::nvidia::tests::tier_fast_needs_small_prompt_and_small_budget ... ok
+test worker::adapters::nvidia::tests::tier_medium_is_the_middle ... ok
+test dispatch::tests::dispatch_round_with_fake_worker ... ok
+test dispatch::tests::worker_timeout_kills_subprocess ... ok
+test assemble::tests::assemble_runs_cargo_test ... ok
+
+test result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 57.05s
+
+     Running unittests src/bin/factory-worker.rs (target/debug/deps/factory_worker-d4525ed72c5147c0)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (target/debug/deps/organelle_factory-e97d72af505c340c)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/organelle_tests.rs (target/debug/deps/organelle_tests-d73e59191f10d87f)
+
+running 10 tests
+test both_units_register_on_host ... ok
+test dispatch_round_fail_closed_without_capability ... ok
+test codons_well_formed_and_distinct ... ok
+test assemble_preview_and_honest_error_path ... ok
+test plan_op_runs_through_host_with_chained_receipts ... ok
+test dispatch_round_runs_honestly_with_grant ... ok
+test suspend_and_kill_emit_receipts ... ok
+test unknown_op_is_an_honest_error ... ok
+test queue_status_reads_persisted_state ... ok
+test rust_manifests_match_static_json ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/pipeline_tests.rs (target/debug/deps/pipeline_tests-b3b6b61cd5474566)
+
+running 4 tests
+test state_transitions_persist ... ok
+test partitioner_is_deterministic ... ok
+test queue_fifo_order ... ok
+test parser_goals_rules_types_wiring ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/worker_tests.rs (target/debug/deps/worker_tests-00195e2e79eecc1d)
+
+running 37 tests
+test extract_content_cases ... ok
+test allowed_url_checks ... ok
+test load_assignment_validation_errors ... ok
+test prompt_contracts_matches_golden ... ok
+test quotas_json_rpm_values ... ok
+test rate_limiter_rejects_when_exhausted ... ok
+test prompt_basic_matches_golden ... ok
+test derives_cases_match_golden ... ok
+test repair_prompt_matches_golden ... ok
+test scoped_write_matches_golden ... ok
+test prompt_is_bounded ... ok
+test tail_lines_cases ... ok
+test receipt_json_is_sorted_pretty_with_newline ... ok
+test worker_cli_bad_assignment ... ok
+test worker_cli_unknown_provider_is_negative_with_receipt ... ok
+test worker_cli_missing_args_is_usage_error ... ok
+test worker_generate_failure_is_negative ... ok
+test setup_test_crate_matches_golden ... ok
+test worker_cli_worktree_subcommands ... ok
+test worker_input_hash_carried_to_receipt ... ok
+test worker_receipt_has_all_required_fields ... ok
+test worker_rejects_unknown_provider ... ok
+test worker_repair_error_records_message ... ok
+test worker_receipt_keeps_first_test_tail ... ok
+test worker_scope_enforcement_rejects_outside_worktree ... ok
+test worker_repair_round_fixes_code ... ok
+test worker_repair_skipped_when_budget_short ... ok
+test worktree_collect_unit_scopes_to_worker_outputs ... ok
+test worktree_create_collect_destroy_lifecycle ... ok
+test worktree_destroy_already_gone ... ok
+test worktree_create_refuses_overwrite ... ok
+test worktree_destroy_keep_on_failure ... ok
+test worktree_rejects_bad_unit_ids ... ok
+test worktree_scoped_rejects_escapes ... ok
+test worktree_never_runs_destructive_git_ops ... ok
+test run_tests_timeout_kills_process_group ... ok
+test worker_timeout_kill ... ok
+
+test result: ok. 37 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.77s
+
+   Doc-tests organelle_factory
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+CARGO_TEST_EXIT=0
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.14s
+CARGO_BUILD_EXIT=0
