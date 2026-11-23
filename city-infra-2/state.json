@@ -1,0 +1,23 @@
+{
+  "units": {
+    "merkle-hook": {
+      "valence": "Positive",
+      "signed": true
+    },
+    "office-daemon": {
+      "valence": "Positive",
+      "signed": true
+    },
+    "notes-hook": {
+      "valence": "Positive",
+      "signed": true
+    },
+    "trust-audit": {
+      "valence": "Positive",
+      "signed": true
+    }
+  },
+  "status": "complete",
+  "completed_at": "2026-10-13T03:55:00Z",
+  "notes": "All 4 units Positive. Worker hardened: serde derive guard, serde import guard, serde in crate template."
+}

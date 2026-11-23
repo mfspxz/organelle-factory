@@ -1,0 +1,290 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+warning: unused import: `BufRead`
+ --> src/u8.rs:5:15
+  |
+5 | use std::io::{BufRead, BufReader, Read};
+  |               ^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `exit_code` is never read
+   --> src/u8.rs:152:30
+    |
+152 |     let mut exit_code: i64 = -1;
+    |                              ^^ this value is reassigned later and never used
+...
+158 |                     exit_code = code as i64;
+    |                     ----------------------- `exit_code` is overwritten here before the previous value is read
+    |
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: `factory-remediator` (lib) generated 2 warnings
+   Compiling factory-remediator v0.1.0 (/home/hatch/workspace/organelle/factory/remediator)
+warning: constant `MAX_REPAIRS_24H` is never used
+  --> src/main.rs:59:7
+   |
+59 | const MAX_REPAIRS_24H: i64 = 3;
+   |       ^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: constant `MAX_SCHEDULER_KILLS_24H` is never used
+  --> src/main.rs:60:7
+   |
+60 | const MAX_SCHEDULER_KILLS_24H: i64 = 1;
+   |       ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `WORKER_EXIT_WAIT_SECS` is never used
+  --> src/main.rs:62:7
+   |
+62 | const WORKER_EXIT_WAIT_SECS: u64 = 60;
+   |       ^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `KILL_GRACE_SECS` is never used
+  --> src/main.rs:63:7
+   |
+63 | const KILL_GRACE_SECS: u64 = 10;
+   |       ^^^^^^^^^^^^^^^
+
+warning: field `exe_realpath` is never read
+   --> src/main.rs:331:5
+    |
+329 | struct ProcEntry {
+    |        --------- field in this struct
+330 |     pid: i64,
+331 |     exe_realpath: String,
+    |     ^^^^^^^^^^^^
+    |
+    = note: `ProcEntry` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: function `pid_alive` is never used
+   --> src/main.rs:398:4
+    |
+398 | fn pid_alive(pid: i64) -> bool {
+    |    ^^^^^^^^^
+
+warning: function `signal_pid` is never used
+   --> src/main.rs:408:4
+    |
+408 | fn signal_pid(pid: i64, sig: i32) -> bool {
+    |    ^^^^^^^^^^
+
+warning: function `signal_pgrp` is never used
+   --> src/main.rs:412:4
+    |
+412 | fn signal_pgrp(pgid: i64, sig: i32) -> bool {
+    |    ^^^^^^^^^^^
+
+warning: function `term_then_kill` is never used
+   --> src/main.rs:435:4
+    |
+435 | fn term_then_kill(target: KillTarget) -> bool {
+    |    ^^^^^^^^^^^^^^
+
+warning: struct `KillOutcome` is never constructed
+   --> src/main.rs:469:8
+    |
+469 | struct KillOutcome {
+    |        ^^^^^^^^^^^
+
+warning: function `kill_scheduler_guarded` is never used
+   --> src/main.rs:492:4
+    |
+492 | fn kill_scheduler_guarded(
+    |    ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `factory-remediator` (bin "factory-remediator" test) generated 11 warnings
+warning: struct `ProcEntry` is never constructed
+   --> src/main.rs:329:8
+    |
+329 | struct ProcEntry {
+    |        ^^^^^^^^^
+
+warning: function `parse_stat_ppid_pgrp` is never used
+   --> src/main.rs:341:4
+    |
+341 | fn parse_stat_ppid_pgrp(stat: &str) -> Option<(i64, i64)> {
+    |    ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `scan_proc` is never used
+   --> src/main.rs:353:4
+    |
+353 | fn scan_proc(proc_root: &str) -> Vec<ProcEntry> {
+    |    ^^^^^^^^^
+
+warning: enum `KillTarget` is never used
+   --> src/main.rs:422:6
+    |
+422 | enum KillTarget {
+    |      ^^^^^^^^^^
+
+warning: function `decide_kill_target` is never used
+   --> src/main.rs:427:4
+    |
+427 | fn decide_kill_target(pid: i64, pgrp: i64) -> KillTarget {
+    |    ^^^^^^^^^^^^^^^^^^
+
+warning: `factory-remediator` (bin "factory-remediator") generated 15 warnings (10 duplicates)
+warning: unused import: `std::process::Command`
+   --> src/u8.rs:398:9
+    |
+398 |     use std::process::Command;
+    |         ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `BufRead`
+ --> src/u8.rs:5:15
+  |
+5 | use std::io::{BufRead, BufReader, Read};
+  |               ^^^^^^^
+
+warning: value assigned to `e2` is never read
+   --> src/u6.rs:756:22
+    |
+756 |           let mut e2 = wrap(
+    |  ______________________^
+757 | |             "a",
+758 | |             "c2",
+759 | |             "established",
+...   |
+765 | |         .unwrap();
+    | |_________________^ this value is reassigned later and never used
+...
+768 |           e2 = wrap(
+    |           -- `e2` is overwritten here before the previous value is read
+    |
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `exit_code` is never read
+   --> src/u8.rs:152:30
+    |
+152 |     let mut exit_code: i64 = -1;
+    |                              ^^ this value is reassigned later and never used
+...
+158 |                     exit_code = code as i64;
+    |                     ----------------------- `exit_code` is overwritten here before the previous value is read
+
+warning: `factory-remediator` (lib test) generated 4 warnings (run `cargo fix --lib -p factory-remediator --tests` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 30s
+     Running unittests src/lib.rs (/home/hatch/workspace/organelle/factory/shared-target/remediator-build/debug/deps/factory_remediator-fbcb7c9309b949c9)
+
+running 91 tests
+test u1::tests::corrupt_receipt_errors ... ok
+test u1::tests::drift_done_without_receipt ... ok
+test u1::tests::drift_running_with_receipt ... ok
+test u1::tests::drift_failed_receipt_passed ... ok
+test u1::tests::membrane_smoke ... ok
+test u1::tests::missing_state_errors ... ok
+test u1::tests::state_parses_all_statuses ... ok
+test u1::tests::orphan_tmp_listed ... ok
+test u1::tests::receipt_presence_detected ... ok
+test u1::tests::unknown_status_errors ... ok
+test u2::tests::classify_environment_io ... ok
+test u2::tests::classify_crate_setup_fail ... ok
+test u2::tests::classify_exit_zero_not_testfail ... ok
+test u2::tests::classify_generate_fail ... ok
+test u2::tests::classify_scope_reject ... ok
+test u2::tests::classify_timeout ... ok
+test u2::tests::classify_test_fail ... ok
+test u2::tests::classify_typedness_fail ... ok
+test u2::tests::classify_unknown ... ok
+test u2::tests::membrane_smoke ... ok
+test u2::tests::parse_missing_field_errors ... ok
+test u2::tests::parse_wrong_type_errors ... ok
+test u3::tests::cpu_delta_computed ... ok
+test u2::tests::verifier_substantive_reasons ... ok
+test u3::tests::dead_pid_skipped ... ok
+test u3::tests::exe_link_ignores_cmdline_mention ... ok
+test u3::tests::cpu_ticks_parsed_with_paren_comm ... ok
+test u3::tests::exe_link_matches_scheduler ... ok
+test u3::tests::missing_proc_root_errors ... ok
+test u3::tests::membrane_smoke ... ok
+test u4::tests::error_classification_table ... ok
+test u3::tests::worker_detected ... ok
+test u4::tests::missing_dir_errors ... ok
+test u4::tests::membrane_smoke ... ok
+test u5::tests::backoff_grows ... ok
+test u5::tests::dead_scheduler_reconcile_relaunch ... ok
+test u5::tests::budget_gate_fires_first ... ok
+test u4::tests::probe_green_on_healthy_dir ... ok
+test u4::tests::probe_file_removed_on_readback_path ... ok
+test u5::tests::environment_io_with_green_probe_alerts ... ok
+test u5::tests::drift_under_live_scheduler_alerts_only ... ok
+test u5::tests::executable_only_when_armed ... ok
+test u5::tests::stuck_job_alerts_no_kill ... ok
+test u5::tests::overlay_red_blocks_everything ... ok
+test u5::tests::healthy_plan_empty ... ok
+test u5::tests::testfail_second_time_alerts ... ok
+test u5::tests::typedness_never_redispatches ... ok
+test u5::tests::testfail_redispatch_once ... ok
+test u5::tests::validation_errors ... ok
+test u5::tests::unknown_never_redispatches ... ok
+test u5::tests::membrane_smoke ... ok
+test u6::tests::bad_inputs_rejected ... ok
+test u6::tests::canonical_id_known ... ok
+test u6::tests::chain_not_genesis_rejected ... ok
+test u6::tests::control_char_escaped ... ok
+test u6::tests::chain_broken_prev_rejected ... ok
+test u6::tests::fixture_basic_claimed_matches_reference ... ok
+test u6::tests::hex_decode_helper_works ... ok
+test u6::tests::hmac_rfc4231_case2 ... ok
+test u6::tests::chain_of_three_verifies ... ok
+test u6::tests::outbox_line_shape ... ok
+test u6::tests::tamper_payload_rejected ... ok
+test u6::tests::tamper_seal_rejected ... ok
+test u6::tests::tamper_sig_rejected ... ok
+test u6::tests::wrap_verify_roundtrip ... ok
+test u6::tests::wrap_verify_with_integers ... ok
+test u6::tests::membrane_smoke ... ok
+test u7::tests::apply_bad_status_rejected ... ok
+test u7::tests::atomic_write_no_temp_left ... ok
+test u7::tests::backup_copies_and_hashes ... ok
+test u7::tests::reset_drops_receipt_note_keys ... ok
+test u7::tests::reset_failed_unit_pending ... ok
+test u7::tests::apply_batch_atomic ... ok
+test u7::tests::membrane_smoke ... ok
+test u7::tests::reset_missing_receipt_warns_not_errors ... ok
+test u7::tests::reset_refuses_running_unit ... ok
+test u7::tests::write_failure_leaves_original ... ok
+test u7::tests::reset_refuses_done_unit ... ok
+test u7::tests::reset_unknown_unit_errors ... ok
+test u8::tests::check_command_allowlist ... ok
+test u8::tests::check_free_refuses_live ... ok
+test u8::tests::check_free_refuses_root ... ok
+test u8::tests::launch_argv_shape_exact ... ok
+test u8::tests::check_free_refuses_outside ... ok
+test u8::tests::membrane_smoke ... ok
+test u8::tests::check_free_allows_incremental ... ok
+test u8::tests::launch_env_shape ... ok
+test u8::tests::verifier_argv_shape_exact ... ok
+test u8::tests::run_nonexistent_binary_errors ... ok
+test u8::tests::run_echo_succeeds ... ok
+test u8::tests::run_timeout_kills ... ok
+
+test result: ok. 91 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.36s
+
+     Running unittests src/main.rs (/home/hatch/workspace/organelle/factory/shared-target/remediator-build/debug/deps/factory_remediator-435923de70a54a3a)
+
+running 7 tests
+test tests::class_snake_names_match_planner ... ok
+test tests::counters_24h_window ... ok
+test tests::guard_group_kill_only_when_leader ... ok
+test tests::probe_verdict_strings_match_planner ... ok
+test tests::stat_ppid_pgrp_parses_paren_comm ... ok
+test tests::stat_ppid_pgrp_rejects_short ... ok
+test tests::scan_proc_fixture_tree ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/cli.rs (/home/hatch/workspace/organelle/factory/shared-target/remediator-build/debug/deps/cli-35df17b417bc5813)
+
+running 4 tests
+test verify_missing_worktree_is_not_a_pass ... ok
+test check_healthy_job_exits_zero ... ok
+test check_drift_job_exits_two ... ok
+test arming_matrix ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.72s
+

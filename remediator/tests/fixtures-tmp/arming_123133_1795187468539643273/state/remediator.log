@@ -1,0 +1,4 @@
+2026-11-20T15:11:08Z chain audit: missing-first-run — no receipts.jsonl and no prior state: first run, GENESIS is legitimate
+2026-11-20T15:11:09Z armed flag set but ARMED file missing: dry-run
+2026-11-20T15:11:09Z chain audit: missing-non-first-run — receipts.jsonl missing but prior state exists (repairs.json or remediator.log) — chain loss, never silent GENESIS
+2026-11-20T15:11:11Z chain audit: missing-non-first-run — receipts.jsonl missing but prior state exists (repairs.json or remediator.log) — chain loss, never silent GENESIS

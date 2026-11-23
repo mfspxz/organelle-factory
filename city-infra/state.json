@@ -1,0 +1,22 @@
+{
+  "units": [
+    {
+      "id": "merkle-sign",
+      "status": "queued",
+      "worktree": "/home/hatch/workspace/organelle/factory/city-infra/worktrees/merkle-sign",
+      "receipt_path": "/home/hatch/workspace/organelle/factory/city-infra/receipts/units/merkle-sign.receipt.json"
+    },
+    {
+      "id": "post-office",
+      "status": "queued",
+      "worktree": "/home/hatch/workspace/organelle/factory/city-infra/worktrees/post-office",
+      "receipt_path": "/home/hatch/workspace/organelle/factory/city-infra/receipts/units/post-office.receipt.json"
+    },
+    {
+      "id": "build-notes",
+      "status": "queued",
+      "worktree": "/home/hatch/workspace/organelle/factory/city-infra/worktrees/build-notes",
+      "receipt_path": "/home/hatch/workspace/organelle/factory/city-infra/receipts/units/build-notes.receipt.json"
+    }
+  ]
+}

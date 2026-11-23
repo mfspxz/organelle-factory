@@ -1,0 +1,19 @@
+City trust fabric: INTEGRATION + HARDENING (phase 2)
+RULES:
+- Rust. Every unit must include unit tests.
+- No network access, no filesystem writes outside the worktree.
+- Deterministic: same input -> same output.
+- Security bar: BETTER than Muse sandboxing and Cloudflare isolates.
+  Every claim must be proven by a test, not asserted.
+TYPES:
+1: struct=MerkleHook; in=%global:ToolCall; out=%global:SignedLeaf
+2: struct=OfficeDaemon; in=%global:Config; out=%global:ServiceReceipt
+3: struct=NotesHook; in=%global:Session; out=%global:GraphUpdate
+4: struct=TrustAudit; in=%global:Codebase; out=%global:AuditReport
+WIRING:
+1.0 -> 2.0 (signed calls flow through the office)
+3.0 -> 2.0 (notes are delivered as packages)
+1. Every harness tool call gets a Merkle-signed leaf (idempotent)
+2. Post office runs as a supervised daemon with taint enforcement
+3. Build notes auto-record at session end
+4. Adversarial audit of all trust-fabric code vs the security bar

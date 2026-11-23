@@ -1,0 +1,163 @@
+{
+  "artifacts": [
+    {
+      "path": ".gitignore",
+      "sha256": "edd1e65bc0e190710cb70f289e4f8f015e7035b94ae82d63ed80bb11dd106f26"
+    },
+    {
+      "path": "AUDIT-APPLICATION.md",
+      "sha256": "45a3d31c52dfed0e27ac451819ca4349f7aa47d78c0bb0c1a13b24cf86f88fbf"
+    },
+    {
+      "path": "Cargo.lock",
+      "sha256": "6efa5b16dcc84ad3e636b2edf0665aa7796f95b14d3a70dc3b457e388b83b743"
+    },
+    {
+      "path": "Cargo.toml",
+      "sha256": "70b2c46056ceadd1d85a8d758d05ca0d8943d304d7d28ee5f096734be4c147f9"
+    },
+    {
+      "path": "organelles/MAPPING.md",
+      "sha256": "5569392834bc223613175a0fbf90cc05a628d5020d3498574efa45bdb07aa57b"
+    },
+    {
+      "path": "organelles/adapter.py",
+      "sha256": "aecff60a456a6a9cb9a95fdd75a5792489ad529b26c574ca43ad6b6eae4bea7f"
+    },
+    {
+      "path": "organelles/factory-assemble.execution.json",
+      "sha256": "ac9c7f7147a7102b9f5267b86c27e98d6baa70f506b2cab337213a473de7ef5c"
+    },
+    {
+      "path": "organelles/factory-assemble.manifest.json",
+      "sha256": "a278250e4e30538870f3f1133bcc78e43b3b389b7a69ca9bd192de8d7d8114c9"
+    },
+    {
+      "path": "organelles/factory-dispatch.execution.json",
+      "sha256": "f53a07c5d1663dfcd6ad196ca3f6f221e0147401f7964a79484e9cb27d23941a"
+    },
+    {
+      "path": "organelles/factory-dispatch.manifest.json",
+      "sha256": "5b63b67381c3142f41b05d2d29fbc094fa37ca24b22fa31d36299d9478c84bac"
+    },
+    {
+      "path": "organelles/factory-jobs.execution.json",
+      "sha256": "c573f3c30ce3548cc7b90fa0da9f2f6ee7bed946e253e4e489613d68d5cf7d68"
+    },
+    {
+      "path": "organelles/factory-jobs.manifest.json",
+      "sha256": "bef00e5219d3a4558face92eb61253e692367c3d80e0ed3209a73aaa4034de9b"
+    },
+    {
+      "path": "organelles/factory-worker.execution.json",
+      "sha256": "fbbb887117da7ded83b6e08d98d2c4b72d961f7e5b17a27b66223884656cf705"
+    },
+    {
+      "path": "organelles/factory-worker.manifest.json",
+      "sha256": "8be451c96a2ff124a96ba409423c7a5e976cc9c980a62bcaa0c64ebe990a8238"
+    },
+    {
+      "path": "scheduler/Cargo.lock",
+      "sha256": "abddfa2935ab50b347cf12eb5a92622492cfdf24a2680d92649469c776461ba4"
+    },
+    {
+      "path": "scheduler/Cargo.toml",
+      "sha256": "9145eb511e84c02dabd70aefdd1231a42b819aa67fc36d1de1e8d0f57ec93114"
+    },
+    {
+      "path": "scheduler/PIPELINE.md",
+      "sha256": "c566febce84e861cc17ae3d1e4a536d7b922fe96af02df8949271f8f66e4890d"
+    },
+    {
+      "path": "scheduler/src/lib.rs",
+      "sha256": "595ea89eb04596d08aeac0f8e82944a6523a10e65c08bad0c39788c5cfc781fe"
+    },
+    {
+      "path": "scheduler/src/organelle.rs",
+      "sha256": "99f5ad21e452051aa5cd38cbf82cd090ade0d527cf3e58241adf1225cf6c1949"
+    },
+    {
+      "path": "scheduler/tests/organelle_tests.rs",
+      "sha256": "79fbbac74b169e2c569798ca45937a939887f2f3b888649d25950895b7051760"
+    },
+    {
+      "path": "src/lib.rs",
+      "sha256": "e20aef1845594024bedd8080f6ef82a9f6754347ae0509fe6d334cba46d8d73d"
+    },
+    {
+      "path": "src/merkle-hook.rs",
+      "sha256": "11ae228df5cb1c4252d68d22dba2286344f33dc3f2bbfeaba39a6e45a84a9683"
+    },
+    {
+      "path": "workers/test_workers.py",
+      "sha256": "99de93f0492f2b78f74d62e9953d2f1af1816386de4cde0355b4099c52087d0f"
+    },
+    {
+      "path": "workers/worker.py",
+      "sha256": "ddd8a1a1828d840d2fce0599e1b25b1be9275401c58d77b9d46b1b80a613e7b6"
+    },
+    {
+      "path": "workers/worktree.py",
+      "sha256": "a011e9d77aa30e304ed9d7ef55c1fb92f30e1be34360ebc81fdefb4e39275f20"
+    },
+    {
+      "path": "workers/adapters/__init__.py",
+      "sha256": "c64f67698645793748dc26a0ef25730c85e82f14cc6a32cc4af9602d57ad8f8a"
+    },
+    {
+      "path": "workers/adapters/_http.py",
+      "sha256": "8fb04ffbe538d171d4b03df3c8f81695f53a979296b032ce640cef19f76e4b8b"
+    },
+    {
+      "path": "workers/adapters/_limits.py",
+      "sha256": "6851957052393a7efc328fd97d69b8f3195610fd5715a9dc783c04455463ade2"
+    },
+    {
+      "path": "workers/adapters/deepseek.py",
+      "sha256": "7a2e2dc17986874aef2ce71b28e5efb2dd492b5f088c8414b67d6993c872e00b"
+    },
+    {
+      "path": "workers/adapters/gemini.py",
+      "sha256": "b4f3ea181ce3a36815283be5e0e0338a7027f7610707df2b3413052e6a5ee47c"
+    },
+    {
+      "path": "workers/adapters/nvidia.py",
+      "sha256": "6087111e5caf3883e92e01ccf8dd2834602c1ede2755ab5157fcb040ed51462d"
+    },
+    {
+      "path": "workers/adapters/quotas.json",
+      "sha256": "3adb6be32163842046e85de0aa497770bbf6044ebb3acb67ee8d7edf507c2ebd"
+    }
+  ],
+  "elapsed_secs": 105.835,
+  "exit_code": 0,
+  "generated_file": "src/merkle-hook.rs",
+  "input_hash": "dc25ef00d08fa59be45ad463fc74767297b7bd3a95777d92a4175fafb4d7105d",
+  "provider": "deepseek",
+  "test_pass": true,
+  "test_tail": [
+    "running 10 tests",
+    "test merkle_hook::tests::derives_args_hash_when_absent ... ok",
+    "test merkle_hook::tests::deterministic_signature ... ok",
+    "test merkle_hook::tests::different_inputs_different_leaves ... ok",
+    "test merkle_hook::tests::idempotent_same_input_same_output ... ok",
+    "test merkle_hook::tests::idempotent_with_existing_leaves ... ok",
+    "test merkle_hook::tests::membrane_smoke ... ok",
+    "test merkle_hook::tests::rejects_missing_fields ... ok",
+    "test merkle_hook::tests::rejects_non_object_payload ... ok",
+    "test merkle_hook::tests::rejects_wrong_arity ... ok",
+    "test merkle_hook::tests::signs_and_returns_leaf ... ok",
+    "",
+    "test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+    "",
+    "   Doc-tests merkle_hook_unit",
+    "",
+    "running 0 tests",
+    "",
+    "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+    ""
+  ],
+  "timed_out": false,
+  "unit_id": "merkle-hook",
+  "valence": "Positive"
+}

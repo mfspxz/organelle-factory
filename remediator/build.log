@@ -1,0 +1,17 @@
+   Compiling serde_json v1.0.154
+   Compiling serde v1.0.229
+   Compiling libsqlite3-sys v0.36.0
+   Compiling thiserror v2.0.21
+   Compiling libc v0.2.191
+   Compiling thiserror v1.0.69
+   Compiling hashlink v0.11.1
+   Compiling thiserror-impl v2.0.21
+   Compiling smallvec v1.16.6
+   Compiling bitflags v2.13.2
+   Compiling fallible-streaming-iterator v0.1.9
+   Compiling fallible-iterator v0.3.0
+   Compiling organelle-core v0.1.0 (/home/hatch/workspace/organelle/core)
+   Compiling organelle-contracts v0.1.0 (/home/hatch/workspace/ingest-etl/organelle-contracts)
+   Compiling hex v0.4.3
+   Compiling rusqlite v0.38.0
+   Compiling factory-remediator v0.1.0 (/home/hatch/workspace/organelle/factory/remediator)

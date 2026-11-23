@@ -1,0 +1,138 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+warning: unused import: `BufRead`
+ --> src/u8.rs:5:15
+  |
+5 | use std::io::{BufRead, BufReader, Read};
+  |               ^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `exit_code` is never read
+   --> src/u8.rs:152:30
+    |
+152 |     let mut exit_code: i64 = -1;
+    |                              ^^ this value is reassigned later and never used
+...
+158 |                     exit_code = code as i64;
+    |                     ----------------------- `exit_code` is overwritten here before the previous value is read
+    |
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: `factory-remediator` (lib) generated 2 warnings
+warning: constant `MAX_REPAIRS_24H` is never used
+  --> src/main.rs:59:7
+   |
+59 | const MAX_REPAIRS_24H: i64 = 3;
+   |       ^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: constant `MAX_SCHEDULER_KILLS_24H` is never used
+  --> src/main.rs:60:7
+   |
+60 | const MAX_SCHEDULER_KILLS_24H: i64 = 1;
+   |       ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `WORKER_EXIT_WAIT_SECS` is never used
+  --> src/main.rs:62:7
+   |
+62 | const WORKER_EXIT_WAIT_SECS: u64 = 60;
+   |       ^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `KILL_GRACE_SECS` is never used
+  --> src/main.rs:63:7
+   |
+63 | const KILL_GRACE_SECS: u64 = 10;
+   |       ^^^^^^^^^^^^^^^
+
+warning: field `exe_realpath` is never read
+   --> src/main.rs:331:5
+    |
+329 | struct ProcEntry {
+    |        --------- field in this struct
+330 |     pid: i64,
+331 |     exe_realpath: String,
+    |     ^^^^^^^^^^^^
+    |
+    = note: `ProcEntry` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: function `pid_alive` is never used
+   --> src/main.rs:398:4
+    |
+398 | fn pid_alive(pid: i64) -> bool {
+    |    ^^^^^^^^^
+
+warning: function `signal_pid` is never used
+   --> src/main.rs:408:4
+    |
+408 | fn signal_pid(pid: i64, sig: i32) -> bool {
+    |    ^^^^^^^^^^
+
+warning: function `signal_pgrp` is never used
+   --> src/main.rs:412:4
+    |
+412 | fn signal_pgrp(pgid: i64, sig: i32) -> bool {
+    |    ^^^^^^^^^^^
+
+warning: function `term_then_kill` is never used
+   --> src/main.rs:435:4
+    |
+435 | fn term_then_kill(target: KillTarget) -> bool {
+    |    ^^^^^^^^^^^^^^
+
+warning: struct `KillOutcome` is never constructed
+   --> src/main.rs:469:8
+    |
+469 | struct KillOutcome {
+    |        ^^^^^^^^^^^
+
+warning: function `kill_scheduler_guarded` is never used
+   --> src/main.rs:492:4
+    |
+492 | fn kill_scheduler_guarded(
+    |    ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `factory-remediator` (bin "factory-remediator" test) generated 11 warnings
+warning: struct `ProcEntry` is never constructed
+   --> src/main.rs:329:8
+    |
+329 | struct ProcEntry {
+    |        ^^^^^^^^^
+
+warning: function `parse_stat_ppid_pgrp` is never used
+   --> src/main.rs:341:4
+    |
+341 | fn parse_stat_ppid_pgrp(stat: &str) -> Option<(i64, i64)> {
+    |    ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `scan_proc` is never used
+   --> src/main.rs:353:4
+    |
+353 | fn scan_proc(proc_root: &str) -> Vec<ProcEntry> {
+    |    ^^^^^^^^^
+
+warning: enum `KillTarget` is never used
+   --> src/main.rs:422:6
+    |
+422 | enum KillTarget {
+    |      ^^^^^^^^^^
+
+warning: function `decide_kill_target` is never used
+   --> src/main.rs:427:4
+    |
+427 | fn decide_kill_target(pid: i64, pgrp: i64) -> KillTarget {
+    |    ^^^^^^^^^^^^^^^^^^
+
+warning: `factory-remediator` (bin "factory-remediator") generated 15 warnings (10 duplicates)
+   Compiling factory-remediator v0.1.0 (/home/hatch/workspace/organelle/factory/remediator)
+error: linking with `cc` failed: exit status: 1
+  |
+  = note:  "cc" "-m64" "/home/hatch/workspace/organelle/factory/shared-target/remediator-build/debug/deps/rustcfyM0AG/symbols.o" "<60 object files omitted>" "-Wl,--as-needed" "-Wl,-Bstatic" "<sysroot>/lib/rustlib/x86_64-unknown-linux-gnu/lib/{libtest-*,libgetopts-*,librustc_std_workspace_std-*}.rlib" "/home/hatch/workspace/organelle/factory/shared-target/remediator-build/debug/deps/{libserde_json-f5f55add8574ddf5,libmemchr-e16633741164b756,libitoa-f58af79bfd4e9ce6,libzmij-9d3e9e7b02b1a066,libserde_core-b468be6fa8c1f936}.rlib" "<sysroot>/lib/rustlib/x86_64-unknown-linux-gnu/lib/{libstd-*,libpanic_unwind-*,libobject-*,libmemchr-*,libaddr2line-*,libgimli-*,libcfg_if-*,librustc_demangle-*,libstd_detect-*,libhashbrown-*,librustc_std_workspace_alloc-*,libminiz_oxide-*,libadler2-*,libunwind-*,liblibc-*,librustc_std_workspace_core-*,liballoc-*,libcore-*,libcompiler_builtins-*}.rlib" "-Wl,-Bdynamic" "-lgcc_s" "-lutil" "-lrt" "-lpthread" "-lm" "-ldl" "-lc" "-L" "/home/hatch/workspace/organelle/factory/shared-target/remediator-build/debug/deps/rustcfyM0AG/raw-dylibs" "-B<sysroot>/lib/rustlib/x86_64-unknown-linux-gnu/bin/gcc-ld" "-fuse-ld=lld" "-Wl,--eh-frame-hdr" "-Wl,-z,noexecstack" "-L" "/home/hatch/workspace/organelle/factory/shared-target/remediator-build/debug/build/libsqlite3-sys-2fdcf9d5a3856b4d/out" "-L" "<sysroot>/lib/rustlib/x86_64-unknown-linux-gnu/lib" "-o" "/home/hatch/workspace/organelle/factory/shared-target/remediator-build/debug/deps/cli-35df17b417bc5813" "-Wl,--gc-sections" "-pie" "-Wl,-z,relro,-z,now" "-nodefaultlibs"
+  = note: some arguments are omitted. use `--verbose` to show all linker arguments
+  = note: LLVM ERROR: IO failure on output stream: Operation not permitted
+          collect2: error: ld returned 1 exit status
+          
+
+error: could not compile `factory-remediator` (test "cli") due to 1 previous error

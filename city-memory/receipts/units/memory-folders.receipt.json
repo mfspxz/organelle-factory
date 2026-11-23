@@ -1,0 +1,12 @@
+{
+  "artifacts": [],
+  "elapsed_secs": 149.489,
+  "input_hash": "dcd96bac0668a8fe79a4bee52b80817d",
+  "provider": "nvidia",
+  "test_pass": false,
+  "test_tail": [
+    "generate failed: AdapterError: provider returned reasoning_content with empty content (chain-of-thought leak); refusing to use as generated code"
+  ],
+  "unit_id": "memory-folders",
+  "valence": "Negative"
+}

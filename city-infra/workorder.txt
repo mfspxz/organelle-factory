@@ -1,0 +1,17 @@
+City infrastructure: trust fabric for all agents
+RULES:
+- Rust. Every unit must include unit tests.
+- No network access, no filesystem writes outside the worktree.
+- Deterministic: same input -> same output (idempotency is a requirement, not a feature).
+- Sign every deliverable per the work-signing mandate.
+TYPES:
+1: struct=MerkleSign; in=%global:Action; out=%global:SignedLeaf
+2: struct=PostOffice; in=%global:Package; out=%global:DeliveryReceipt
+3: struct=BuildNotes; in=%global:Session; out=%global:GraphUpdate
+WIRING:
+1.0 -> 2.0 (signed actions feed the post office)
+1.0 -> 3.0 (signed actions feed build notes)
+2.0 -> 3.0 (deliveries are build events)
+1. Idempotent Merkle-tree action signatures for all agents
+2. Post office: tainted delivery with verification upgrade
+3. Build notes graph: automated per-session build records

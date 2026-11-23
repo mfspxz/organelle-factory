@@ -1,0 +1,33 @@
+WORK ORDER: city-memory — port Primnox Memory-system's good parts as native Rust
+Source design: https://github.com/Primnox/Memory-system (BSL 1.1; port IDEAS, not code)
+Date: 2026-10-12
+
+CONTEXT: Primnox is a local-first fact memory (SQLite, blind-tested to 88%
+top-1 with folders+500M model). Published repo is NOT runnable (missing
+closed-source infra). We port the proven designs as Rust organelles.
+
+THE 5 LAYERS (write pipeline, from docs/architecture.html):
+  1. FILTER: junk / too-long / directive-vs-fact gate
+  2. LABEL: topic (home/phone/job...), lasting-fact vs one-off event
+  3. MATCH: find related old facts (topic + similarity)
+  4. DECIDE: change? second value? someone else? more detail? duplicate?
+  5. UNSURE: background verifier at 95%+ confidence (async, non-blocking)
+
+UNITS:
+1. memory-filter (deepseek): Rust organelle. Layer 1+2: sanitize (bidi/control
+   strip), length gate, directives classifier (verb-based: assistant-verbs =
+   order, life-verbs = fact, self-mention rescues health facts). Topic lexicon
+   labelling. Deterministic, no model.
+2. memory-conflict (deepseek): Rust organelle. Layer 3+4: Jaccard duplicate
+   suppression (0.85), reversal markers, additive markers, slot-based
+   supersession. Emits replaces/adds_detail/another_value/other_person/
+   unrelated. Deterministic, no model.
+3. memory-folders (nvidia): Rust organelle. Folder/slot/index design: one
+   folder per person/place/thing, slots (Sarah.lives_in), days index, folder
+   cards. Filing as deterministic choices; clerk model interface pluggable.
+4. memory-verify (deepseek): Rust organelle. Layer 5: async verification queue
+   interface (95%+ confidence gate), SQLite-backed, non-blocking. Model
+   adapter trait; ships with rules-only default.
+
+CONSTRAINTS: Rust-first. All types derive Serialize/Deserialize. SQLite via
+rusqlite. No cloud. Deterministic write path. Sign all deliverables.

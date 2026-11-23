@@ -1,0 +1,9 @@
+{
+  "job": "job-a",
+  "work_order": "workorder.txt",
+  "input_hash": "deadbeef",
+  "units": [
+    {"id": "u1", "status": "done", "receipt_path": "/home/hatch/workspace/organelle/factory/remediator/tests/fixtures-tmp/arming_123133_1795187468539643273/jobs/job-a/receipts/units/u1.receipt.json"},
+    {"id": "u2", "status": "pending", "receipt_path": null}
+  ]
+}
