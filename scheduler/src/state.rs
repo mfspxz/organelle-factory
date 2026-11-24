@@ -87,7 +87,19 @@ impl FactoryState {
         })
     }
 
-    /// Atomic rewrite: write temp file in the same directory, then rename.
+    /// Atomic rewrite: write temp file in the same directory, fsync it,
+    /// rename, fsync the DIRECTORY, then read back and compare.
+    ///
+    /// Bug-hunt lane C defect 4 (host receipt persistence after restart):
+    /// the old shape — plain write + rename, no fsync anywhere — made the
+    /// rename durable only at the page cache's leisure. On a host crash
+    /// or OS restart the directory entry could revert, silently losing
+    /// the latest transitions and `receipt_path` records even though
+    /// `save()` had returned Ok (the scheduler's state is the host-side
+    /// record the remediator reconciles against). This ports the
+    /// remediator u7 / `atomic_write_file` discipline (SPEC GAP-FR-002
+    /// follow-up) into `save()`: a save that is not fsynced and
+    /// read-back-verified is NOT a successful save.
     pub fn save(&self) -> Result<()> {
         let doc = StateDoc {
             units: self.units.clone(),
@@ -99,13 +111,36 @@ impl FactoryState {
         let tmp = self
             .path
             .with_extension(format!("tmp-{}", std::process::id()));
-        if let Err(e) = std::fs::write(&tmp, data) {
+        let write_tmp = (|| -> std::io::Result<()> {
+            use std::io::Write;
+            let mut f = std::fs::File::create(&tmp)?;
+            f.write_all(data.as_bytes())?;
+            f.sync_all()
+        })();
+        if let Err(e) = write_tmp {
             let _ = std::fs::remove_file(&tmp);
             return Err(io_err(path_display(&tmp), e));
         }
         if let Err(e) = std::fs::rename(&tmp, &self.path) {
             let _ = std::fs::remove_file(&tmp);
             return Err(io_err(path_display(&self.path), e));
+        }
+        // Directory fsync: a file fsync does not necessarily make the
+        // rename's directory entry durable.
+        if let Some(parent) = self.path.parent() {
+            if let Ok(dir) = std::fs::File::open(parent) {
+                if let Err(e) = dir.sync_all() {
+                    return Err(io_err(path_display(parent), e));
+                }
+            }
+        }
+        let back = std::fs::read_to_string(&self.path)
+            .map_err(|e| io_err(path_display(&self.path), e))?;
+        if back != data {
+            return Err(FactoryError::State(format!(
+                "state save read-back mismatch at {}",
+                path_display(&self.path)
+            )));
         }
         Ok(())
     }
@@ -212,6 +247,33 @@ mod tests {
         assert_eq!(u1.worktree.as_deref(), Some("/tmp/wt-u1"));
         assert_eq!(u1.receipt_path.as_deref(), Some("/tmp/r-u1.json"));
         // No temp files left behind.
+        assert!(std::fs::read_dir(dir.path()).unwrap().count() == 1);
+    }
+
+    #[test]
+    fn receipt_and_status_survive_restart_reopen() {
+        // Bug-hunt lane C defect 4 regression: simulate a host restart
+        // by dropping the state object and resuming through `open()`
+        // (the exact path a restarted scheduler takes). The unit's
+        // terminal status AND its receipt_path must both come back —
+        // losing the receipt record after restart is the defect.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state.json");
+        {
+            let mut st = FactoryState::open(&path, &ids()).unwrap();
+            st.transition("u1", UnitStatus::Running).unwrap();
+            st.transition("u1", UnitStatus::Done).unwrap();
+            st.set_receipt("u1", "/jobs/demo/receipts/units/u1.receipt.json")
+                .unwrap();
+        } // drop = "host" goes away
+        let st2 = FactoryState::open(&path, &ids()).unwrap();
+        let u1 = st2.get("u1").unwrap();
+        assert_eq!(u1.status, UnitStatus::Done);
+        assert_eq!(
+            u1.receipt_path.as_deref(),
+            Some("/jobs/demo/receipts/units/u1.receipt.json")
+        );
+        // The fsynced save leaves no temp file behind.
         assert!(std::fs::read_dir(dir.path()).unwrap().count() == 1);
     }
 
