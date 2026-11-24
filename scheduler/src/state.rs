@@ -39,6 +39,11 @@ struct StateDoc {
 pub struct FactoryState {
     path: PathBuf,
     units: Vec<UnitState>,
+    /// Units found `Running` by `open()` and re-queued to `Pending`
+    /// (bug-hunt wave 2 orphan recovery; see `open`). Empty unless
+    /// this handle resumed a queue whose previous holder died
+    /// mid-round.
+    recovered: Vec<String>,
 }
 
 impl FactoryState {
@@ -47,13 +52,41 @@ impl FactoryState {
     /// Never clobbers an existing queue for a different unit set.
     pub fn open(path: &Path, unit_ids: &[String]) -> Result<Self> {
         if path.exists() {
-            let st = Self::load(path)?;
+            let mut st = Self::load(path)?;
             let existing: Vec<&str> = st.units.iter().map(|u| u.id.as_str()).collect();
             let wanted: Vec<&str> = unit_ids.iter().map(|s| s.as_str()).collect();
             if existing != wanted {
                 return Err(FactoryError::State(format!(
                     "state.json covers a different unit set ({existing:?} vs {wanted:?}); refusing to clobber"
                 )));
+            }
+            // Bug-hunt wave 2 (stale lease / holder death): a unit
+            // persisted as Running is a lease held by the previous
+            // scheduler process. open() runs at process start,
+            // before this process has dispatched anything, and the
+            // queue is single-writer (the remediator refuses to
+            // reconcile or relaunch under a live scheduler), so a
+            // Running unit here is orphaned by construction: its
+            // holder is dead and nothing will ever complete it.
+            // Left as Running it is un-dispatchable forever —
+            // pending_ids only returns Pending — and the job can
+            // never finish. Re-queue orphans to Pending; worktree
+            // and receipt_path records are preserved so the
+            // re-dispatch reuses the same worktree.
+            let orphans: Vec<String> = st
+                .units
+                .iter()
+                .filter(|u| u.status == UnitStatus::Running)
+                .map(|u| u.id.clone())
+                .collect();
+            if !orphans.is_empty() {
+                for u in st.units.iter_mut() {
+                    if u.status == UnitStatus::Running {
+                        u.status = UnitStatus::Pending;
+                    }
+                }
+                st.recovered = orphans;
+                st.save()?;
             }
             Ok(st)
         } else {
@@ -68,6 +101,7 @@ impl FactoryState {
                         receipt_path: None,
                     })
                     .collect(),
+                recovered: Vec::new(),
             };
             st.save()?;
             Ok(st)
@@ -84,7 +118,15 @@ impl FactoryState {
         Ok(Self {
             path: path.to_path_buf(),
             units: doc.units,
+            recovered: Vec::new(),
         })
+    }
+
+    /// Units `open()` re-queued from `Running` to `Pending` because
+    /// the process that was running them died before applying an
+    /// outcome. Empty for a fresh queue or a clean resume.
+    pub fn recovered_orphans(&self) -> &[String] {
+        &self.recovered
     }
 
     /// Atomic rewrite: write temp file in the same directory, fsync it,
@@ -146,12 +188,25 @@ impl FactoryState {
     }
 
     /// Transition a unit's status and persist immediately.
+    ///
+    /// Done and Failed are terminal: every transition out of them
+    /// is refused (bug-hunt wave 2 — the unguarded any-to-any
+    /// transition let a finished unit be moved back to
+    /// Pending/Running and re-dispatched, resurrecting a terminal
+    /// job). The refusal happens before any mutation, so a refused
+    /// transition changes nothing in memory or on disk.
     pub fn transition(&mut self, id: &str, status: UnitStatus) -> Result<()> {
         let unit = self
             .units
             .iter_mut()
             .find(|u| u.id == id)
             .ok_or_else(|| FactoryError::State(format!("unknown unit `{id}`")))?;
+        if matches!(unit.status, UnitStatus::Done | UnitStatus::Failed) {
+            return Err(FactoryError::State(format!(
+                "unit `{id}` is terminal ({:?}); refusing transition to {status:?}",
+                unit.status
+            )));
+        }
         unit.status = status;
         self.save()
     }
@@ -307,6 +362,66 @@ mod tests {
         let st2 = FactoryState::open(&path, &ids()).unwrap();
         assert_eq!(st2.get("u1").unwrap().status, UnitStatus::Done);
         assert_eq!(st2.pending_ids(10), vec!["u2".to_string(), "u3".to_string()]);
+    }
+
+    #[test]
+    fn resume_recovers_orphaned_running_units() {
+        // Bug-hunt wave 2 (stale lease): dispatch_round marks a unit
+        // Running and persists BEFORE the worker runs. If the
+        // scheduler process dies there, the on-disk Running is a
+        // lease held by a dead process: pending_ids skips it
+        // forever, the main loop can never dispatch it, and the job
+        // can never complete. open() is the resume path — it runs
+        // at process start, before any dispatch in this process —
+        // so a Running unit found there is orphaned by
+        // construction and must be re-queued.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state.json");
+        {
+            let mut st = FactoryState::open(&path, &ids()).unwrap();
+            st.transition("u1", UnitStatus::Running).unwrap();
+            st.set_worktree("u1", "/tmp/wt-u1").unwrap();
+            st.transition("u2", UnitStatus::Done).unwrap();
+        } // drop = scheduler died mid-round
+        let st = FactoryState::open(&path, &ids()).unwrap();
+        let u1 = st.get("u1").unwrap();
+        assert_eq!(u1.status, UnitStatus::Pending);
+        // Worktree record survives: re-dispatch reuses the tree.
+        assert_eq!(u1.worktree.as_deref(), Some("/tmp/wt-u1"));
+        assert_eq!(
+            st.pending_ids(10),
+            vec!["u1".to_string(), "u3".to_string()]
+        );
+        assert_eq!(st.recovered_orphans(), vec!["u1".to_string()]);
+        // Persisted, not just in memory.
+        let st2 = FactoryState::load(&path).unwrap();
+        assert_eq!(st2.get("u1").unwrap().status, UnitStatus::Pending);
+        // Terminal neighbour untouched by the recovery.
+        assert_eq!(st2.get("u2").unwrap().status, UnitStatus::Done);
+    }
+
+    #[test]
+    fn terminal_states_cannot_be_resurrected() {
+        // Bug-hunt wave 2: Done and Failed are documented terminal
+        // ("Terminal states are Done and Failed"), but transition()
+        // accepted any -> any, so a terminal unit could be moved
+        // back to Pending/Running through the public API and be
+        // re-dispatched — a resurrection. Refuse every transition
+        // out of a terminal state.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state.json");
+        let mut st = FactoryState::open(&path, &ids()).unwrap();
+        st.transition("u1", UnitStatus::Done).unwrap();
+        assert!(st.transition("u1", UnitStatus::Pending).is_err());
+        assert!(st.transition("u1", UnitStatus::Running).is_err());
+        assert!(st.transition("u1", UnitStatus::Failed).is_err());
+        st.transition("u2", UnitStatus::Failed).unwrap();
+        assert!(st.transition("u2", UnitStatus::Pending).is_err());
+        assert!(st.transition("u2", UnitStatus::Done).is_err());
+        // Refused transitions changed nothing, on disk either.
+        let st2 = FactoryState::load(&path).unwrap();
+        assert_eq!(st2.get("u1").unwrap().status, UnitStatus::Done);
+        assert_eq!(st2.get("u2").unwrap().status, UnitStatus::Failed);
     }
 
     #[test]

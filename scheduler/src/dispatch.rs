@@ -1213,6 +1213,40 @@ printf '{"unit_id": "%s", "provider": "%s", "valence": "positive", "artifacts": 
     }
 
     #[test]
+    fn dispatch_round_recovers_orphaned_running_after_crash() {
+        // Bug-hunt wave 2, end to end: a scheduler that died after
+        // marking u1 Running (persisted) but before applying the
+        // outcome leaves u1 un-dispatchable forever — pending_ids
+        // only returns Pending, so a restarted scheduler exits with
+        // "units still pending" on every relaunch. The restart
+        // (fresh open) must re-queue the orphan and dispatch it.
+        let dir = tempfile::tempdir().unwrap();
+        let worker = fake_worker_script(dir.path());
+        let mut cfg = DispatchConfig::new(dir.path().to_path_buf());
+        cfg.worker_script = Some(worker);
+        cfg.unit_timeout_secs = 30;
+
+        let units = vec![test_unit("u1", 1)];
+        // The dead scheduler's on-disk state.
+        {
+            let mut state = test_state(dir.path(), 1);
+            state.transition("u1", UnitStatus::Running).unwrap();
+        }
+        // Restart: open() is the resume path.
+        let mut state = test_state(dir.path(), 1);
+        assert_eq!(state.get("u1").unwrap().status, UnitStatus::Pending);
+        let outcomes = dispatch_round(&cfg, &mut state, &units, &[]).unwrap();
+        assert_eq!(outcomes.len(), 1);
+        assert_eq!(
+            outcomes[0].status,
+            UnitStatus::Done,
+            "note: {}",
+            outcomes[0].note
+        );
+        assert_eq!(state.get("u1").unwrap().status, UnitStatus::Done);
+    }
+
+    #[test]
     fn dispatch_marks_failed_on_bad_receipt() {
         let dir = tempfile::tempdir().unwrap();
         // Worker that writes garbage receipt.

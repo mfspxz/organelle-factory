@@ -125,8 +125,17 @@ fn queue_fifo_order() {
     // Limit respected.
     assert_eq!(st.pending_ids(1), vec!["u3".to_string()]);
 
-    // Resume keeps going where it left off.
+    // Resume: the reopening handle is a NEW holder. u2 was left
+    // Running by the dropped handle — an orphaned lease (bug-hunt
+    // wave 2: the old assertion here, pending == ["u4"], encoded
+    // the wedge: a dead holder's Running unit stayed
+    // un-dispatchable forever). open() re-queues the orphan, FIFO
+    // order preserved, and names it in recovered_orphans().
     st.transition("u3", UnitStatus::Done).unwrap();
     let st2 = FactoryState::open(&path, &ids).unwrap();
-    assert_eq!(st2.pending_ids(10), vec!["u4".to_string()]);
+    assert_eq!(st2.recovered_orphans(), vec!["u2".to_string()]);
+    assert_eq!(
+        st2.pending_ids(10),
+        vec!["u2".to_string(), "u4".to_string()]
+    );
 }

@@ -157,9 +157,18 @@ fn run() -> Result<i32, String> {
     )
     .map_err(|e| format!("{e}"))?;
     progress(&format!(
-        "[queue] {} unit(s) pending, {} done",
+        "[queue] {} unit(s) pending, {} done{}",
         state.pending_ids(usize::MAX).len(),
-        state.units().iter().filter(|u| u.status == UnitStatus::Done).count()
+        state.units().iter().filter(|u| u.status == UnitStatus::Done).count(),
+        if state.recovered_orphans().is_empty() {
+            String::new()
+        } else {
+            format!(
+                ", {} orphaned running unit(s) recovered: {}",
+                state.recovered_orphans().len(),
+                state.recovered_orphans().join(", ")
+            )
+        }
     ));
 
     // --- dispatch rounds ---
